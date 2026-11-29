@@ -79,25 +79,27 @@ def cross_feature_violation(
 
 
 def model_boundary_violation(
-    area: str, feature: str | None, imported: str, location: str
+    source: Path, feature: str | None, imported: str, location: str
 ) -> str | None:
-    target = imported_feature(imported)
-    if area != "features" or not feature or not target or target[0] != feature:
+    if feature is None or "model" not in source.parts[2:-1]:
         return None
-    if target[1].startswith("model.") and (".ui." in target[1] or ".logic." in target[1]):
-        return f"{location}: feature model imports UI/logic {imported}"
+    target = imported_feature(imported)
+    if target and target[0] == feature:
+        target_package = target[1].split(".")[:-1]
+        if "ui" in target_package or "logic" in target_package:
+            return f"{location}: feature model imports UI/logic {imported}"
     return None
 
 
 def import_violations(
-    area: str, feature: str | None, imported: str, location: str
+    source: Path, area: str, feature: str | None, imported: str, location: str
 ) -> list[str]:
     violations: list[str] = []
     checks = (
         shared_dependency_violation(area, imported, location),
         compose_dependency_violation(area, imported, location),
         cross_feature_violation(area, feature, imported, location),
-        model_boundary_violation(area, feature, imported, location),
+        model_boundary_violation(source, feature, imported, location),
     )
     violations.extend(check for check in checks if check is not None)
     return violations
@@ -108,9 +110,10 @@ def main() -> int:
     files = sorted(SOURCE_ROOT.rglob("*.kt"))
     for path in files:
         area, feature = package_area(path)
+        source = path.relative_to(SOURCE_ROOT)
         for line, imported in imports(path):
             location = f"{path.relative_to(ROOT)}:{line}"
-            errors.extend(import_violations(area, feature, imported, location))
+            errors.extend(import_violations(source, area, feature, imported, location))
 
     if errors:
         print("Architecture dependency violations:")

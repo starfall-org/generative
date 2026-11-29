@@ -28,7 +28,7 @@ All contributions must comply with the repository [LICENSE](LICENSE). By submitt
 
 ## Development environment
 
-The active Android app uses Kotlin, Jetpack Compose, and Gradle. Use JDK 17 and Android SDK 36 with build-tools 36.0.0. Open the repository root in Android Studio and sync Gradle, or use another Android development environment. The Gradle wrapper is included; a separate Gradle installation is not required. Configure `sdk.dir` in your untracked `local.properties` file or set `ANDROID_HOME`.
+The active Android app uses Kotlin, Jetpack Compose, and Gradle. Use Android SDK 37 (SDK package `platforms;android-37.0`) and Build Tools 36.0.0. CI runs Gradle on JDK 21. The app compiles to Java 17. Open the repository root in Android Studio and sync Gradle, or use another Android development environment. The Gradle wrapper is included; a separate Gradle installation is not required. Configure `sdk.dir` in your untracked `local.properties` file or set `ANDROID_HOME`.
 
 Useful commands:
 
@@ -39,13 +39,17 @@ Useful commands:
 # Run unit tests and lint for the current app
 ./gradlew :app:testDebugUnitTest :app:lintDebug
 
+# Check package and extension boundaries
+python3 scripts/check_architecture.py
+python3 scripts/check_extensions.py
+
 # Run instrumented tests (requires a connected device or emulator)
 ./gradlew :app:connectedDebugAndroidTest
 ```
 
 ## Code organization and architecture
 
-See the [Android developer documentation](app/docs/README.md) for the project structure, UI conventions, and profiling notes. The public `docs/` folder contains the user-facing website.
+See [Architecture](app/architecture.md) for the project structure and UI conventions. The public `docs/` folder contains the user-facing website.
 
 The current implementation is under `app/src/main/kotlin/org/starfall/generative/`. Place changes according to responsibility and who uses the code:
 

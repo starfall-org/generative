@@ -93,13 +93,11 @@ For MCP links, supply both `name` and `url`; an existing name is updated, otherw
 
 ## Build from source
 
-Requires JDK 17 and Android SDK (`sdk.dir` in `local.properties`):
+Set up the [development environment in CONTRIBUTING.md](CONTRIBUTING.md#development-environment), then run the debug build.
 
 ```bash
 ./gradlew :app:assembleDebug
 ```
-
-See [CONTRIBUTING.md](CONTRIBUTING.md) for development and testing guidance.
 
 ### Localization
 
