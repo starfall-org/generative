@@ -19,10 +19,10 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performScrollTo
+import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
-import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import java.util.UUID
@@ -60,12 +60,12 @@ class MediaProfileEditorUiTest {
     private fun ProfileTestNavigation(
         initialSettings: ToolSettings,
         onSaved: (SystemToolConfig) -> Unit = {},
-        onRouteChange: (String?) -> Unit = {}
+        onNavigationReady: (NavHostController) -> Unit = {}
     ) {
         var settings by remember { mutableStateOf(initialSettings) }
         val nav = rememberNavController()
-        val entry by nav.currentBackStackEntryAsState()
-        SideEffect { onRouteChange(entry?.destination?.route) }
+        // Route assertions run on the UI thread and read the actual back stack.
+        SideEffect { onNavigationReady(nav) }
         GenerativeTheme(themeMode = "LIGHT", amoledMode = false, dynamicColor = false) {
             NavHost(
                 navController = nav,
@@ -136,19 +136,19 @@ class MediaProfileEditorUiTest {
 
     @Test fun imageProfileEditorOpensAndReturnsAsADistinctRouteWhileSaving() {
         var savedConfig: SystemToolConfig? = null
-        var route: String? = null
+        lateinit var navigation: NavHostController
         compose.setContent {
-            ProfileTestNavigation(ToolSettings(), { savedConfig = it }, { route = it })
+            ProfileTestNavigation(ToolSettings(), { savedConfig = it }, { navigation = it })
         }
         compose.onNodeWithTag("media_profile_library_generate_image").performClick()
-        compose.runOnIdle { assertEquals(MediaProfileRoutes.LIBRARY, route) }
+        compose.runOnIdle { assertEquals(MediaProfileRoutes.LIBRARY, navigation.currentDestination?.route) }
         compose.onNodeWithTag("media-profiles-screen").assertIsDisplayed()
         compose.onNodeWithContentDescription("Add").performClick()
-        compose.runOnIdle { assertEquals(MediaProfileRoutes.EDITOR, route) }
+        compose.runOnIdle { assertEquals(MediaProfileRoutes.EDITOR, navigation.currentDestination?.route) }
         compose.onNodeWithTag("media-profile-editor-screen").assertIsDisplayed()
         compose.onNodeWithTag("media-profile-name-field").performTextInput("Portrait preset")
         compose.onNodeWithContentDescription("Back").performClick()
-        compose.runOnIdle { assertEquals(MediaProfileRoutes.LIBRARY, route) }
+        compose.runOnIdle { assertEquals(MediaProfileRoutes.LIBRARY, navigation.currentDestination?.route) }
         compose.onNodeWithTag("media-profiles-screen").assertIsDisplayed()
         compose.onNodeWithText("Portrait preset").assertIsDisplayed()
         compose.runOnIdle {
@@ -159,29 +159,29 @@ class MediaProfileEditorUiTest {
         }
         val id = savedConfig!!.imageRequestProfiles.values.first { it.name == "Portrait preset" }.id
         compose.onNodeWithTag("media-profile-item_$id").performClick()
-        compose.runOnIdle { assertEquals(MediaProfileRoutes.EDITOR, route) }
+        compose.runOnIdle { assertEquals(MediaProfileRoutes.EDITOR, navigation.currentDestination?.route) }
         compose.onNodeWithTag("media-profile-editor-screen").assertIsDisplayed()
         compose.onNodeWithContentDescription("Back").performClick()
-        compose.runOnIdle { assertEquals(MediaProfileRoutes.LIBRARY, route) }
+        compose.runOnIdle { assertEquals(MediaProfileRoutes.LIBRARY, navigation.currentDestination?.route) }
     }
 
     @Test fun videoProfileEditorOpensAndReturnsToItsOwnLibraryRoute() {
-        var route: String? = null
+        lateinit var navigation: NavHostController
         val profile = MediaRequestProfile("video-preset", "Clip preset")
         compose.setContent {
             ProfileTestNavigation(
                 ToolSettings(system = mapOf("generate_video" to SystemToolConfig(videoRequestProfiles = mapOf(profile.id to profile)))),
-                onRouteChange = { route = it }
+                onNavigationReady = { navigation = it }
             )
         }
         compose.onNodeWithTag("media_profile_library_generate_video").performClick()
-        compose.runOnIdle { assertEquals(MediaProfileRoutes.LIBRARY, route) }
+        compose.runOnIdle { assertEquals(MediaProfileRoutes.LIBRARY, navigation.currentDestination?.route) }
         compose.onNodeWithText("Video Profiles").assertIsDisplayed()
         compose.onNodeWithTag("media-profile-item_video-preset").performClick()
-        compose.runOnIdle { assertEquals(MediaProfileRoutes.EDITOR, route) }
+        compose.runOnIdle { assertEquals(MediaProfileRoutes.EDITOR, navigation.currentDestination?.route) }
         compose.onNodeWithTag("media-profile-editor-screen").assertIsDisplayed()
         compose.onNodeWithContentDescription("Back").performClick()
-        compose.runOnIdle { assertEquals(MediaProfileRoutes.LIBRARY, route) }
+        compose.runOnIdle { assertEquals(MediaProfileRoutes.LIBRARY, navigation.currentDestination?.route) }
         compose.onNodeWithText("Video Profiles").assertIsDisplayed()
     }
 
