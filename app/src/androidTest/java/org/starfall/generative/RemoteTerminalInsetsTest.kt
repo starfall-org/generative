@@ -24,7 +24,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.starfall.generative.features.machines.shared.ui.terminal.RemoteTerminalContent
-import org.starfall.generative.shared.model.RemoteMachine
 import org.starfall.generative.shared.model.remote.RemoteTerminalSession
 import org.starfall.generative.shared.model.remote.TerminalInputMode
 import org.starfall.generative.shared.subfeatures.terminal.RemoteTerminalBridge
@@ -56,7 +55,8 @@ class RemoteTerminalInsetsTest {
                 SideEffect { composeView = view }
                 MaterialTheme {
                     RemoteTerminalContent(
-                        machine = RemoteMachine("terminal-insets", "Test"),
+                        sessionRows = emptyList(),
+                        runtime = false,
                         terminalSlots = slots,
                         activeTerminalId = terminal.id,
                         activeBridge = bridge,
@@ -76,9 +76,11 @@ class RemoteTerminalInsetsTest {
                         onToggleIme = {},
                         onToggleForceMouse = {},
                         onOpenTerminal = {},
+                        onRetry = {},
                         onSelect = {},
                         onClose = {},
-                        onNew = {}
+                        onNew = {},
+                        onRefresh = null
                     )
                 }
             }

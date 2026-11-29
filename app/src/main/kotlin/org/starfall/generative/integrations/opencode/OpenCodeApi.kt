@@ -26,6 +26,8 @@ import okhttp3.RequestBody.Companion.toRequestBody
 class OpenCodeApi(endpoint: String, private val credentials: OpenCodeCredentials) {
     private val transport = OpenCodeAuthentication(endpoint)
 
+    internal fun terminals(directory: String?) = OpenCodeTerminals(transport, credentials, directory)
+
     suspend fun defaultDirectory(): String = string(obj(request("GET", listOf("api", "location"))), "directory")
 
     suspend fun session(sessionId: String): JsonObject =

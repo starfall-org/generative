@@ -58,21 +58,8 @@ internal fun DrawerRemoteControls(
     onPortForward: (RemoteMachine) -> Unit = {},
     onSaveMachineTools: (RemoteMachine) -> Unit
 ) {
-    val controls = LocalToolControls.current
-    val machines = controls.machines
-    // A terminal shortcut on a server workspace must not change Local's machine tools.
-    var terminalMachineId by rememberSaveable(remoteConnectionId) { mutableStateOf<String?>(null) }
-    val selectedMachine = if (remoteEnabled) machines.firstOrNull { it.id == terminalMachineId }
-        else selectedRemoteMachine(controls.settings, machines)
-    fun selectMachine(id: String?) {
-        if (remoteEnabled) terminalMachineId = id else controls.selectMachine(id)
-    }
-    var pickerOpen by rememberSaveable { mutableStateOf(false) }
     var serverPickerOpen by rememberSaveable { mutableStateOf(false) }
     val selectedServer = serverProfiles.firstOrNull { remoteEnabled && it.id == remoteConnectionId }
-    var machineMenu by remember { mutableStateOf(false) }
-    var toolsMachine by remember { mutableStateOf<RemoteMachine?>(null) }
-
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp)
             .testTag("drawer_server_row"), verticalAlignment = Alignment.CenterVertically) {
@@ -101,142 +88,9 @@ internal fun DrawerRemoteControls(
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp)
-            .testTag("drawer_remote_selected_machine"),
-            verticalAlignment = Alignment.CenterVertically) {
-            Row(
-                modifier = Modifier.weight(1f)
-                    .testTag("drawer_machine_picker_trigger")
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable { pickerOpen = true }
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                SharedIcon(if (selectedMachine?.type?.name == "GCLOUD_SHELL")
-                    Icons.Outlined.Cloud else Icons.Outlined.Computer,
-                    null, tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(21.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(stringResource(R.string.drawer_remote_access), style = MaterialTheme.typography.labelSmall)
-                    Text(
-                        selectedMachine?.let { it.name.ifBlank { it.displayHost } }
-                            ?: stringResource(R.string.remote_select_server),
-                        style = MaterialTheme.typography.bodyMedium,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                SharedIcon(FluentUi.Regular.ChevronRight, null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(16.dp))
-            }
-            IconButton(onClick = onOpenRemoteMachines) {
-                SharedIcon(
-                    FluentUi.Regular.Settings,
-                    stringResource(R.string.tool_settings_accessibility, stringResource(R.string.drawer_remote_access))
-                )
-            }
-            if (selectedMachine != null) {
-                Box {
-                    IconButton(onClick = { machineMenu = true },
-                        modifier = Modifier.size(40.dp)
-                            .testTag("drawer_machine_options_${selectedMachine.id}")) {
-                        SharedIcon(Icons.Default.MoreVert,
-                            stringResource(R.string.common_more_options),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    if (machineMenu) {
-                        val checked = remoteMachineEnabled(controls.settings, selectedMachine)
-                        val toggleLabel = stringResource(
-                            if (checked) R.string.remote_server_disable_action
-                            else R.string.remote_server_enable_action
-                        )
-                        ContextDropdownMenu(
-                            expanded = true,
-                            actions = listOfNotNull(
-                                ContextMenuAction(
-                                    label = toggleLabel,
-                                    onClick = { controls.setMachine(selectedMachine.id, !checked) },
-                                    icon = Icons.Outlined.Computer,
-                                    trailingContent = {
-                                        Switch(
-                                            checked = checked,
-                                            onCheckedChange = { controls.setMachine(selectedMachine.id, it) },
-                                            modifier = Modifier.testTag("drawer_machine_switch_" + selectedMachine.id)
-                                                .semantics { contentDescription = toggleLabel }
-                                        )
-                                    }
-                                ).takeUnless { remoteEnabled },
-                                ContextMenuAction(
-                                    label = stringResource(R.string.remote_server_open_terminal),
-                                    onClick = { onOpenTerminal(selectedMachine) },
-                                    iconRes = Icons.Outlined.Terminal
-                                ),
-                                ContextMenuAction(
-                                    label = stringResource(R.string.remote_port_forward),
-                                    onClick = { onPortForward(selectedMachine) },
-                                    icon = Icons.Outlined.Hub
-                                ),
-                                ContextMenuAction(
-                                    label = stringResource(R.string.common_tools),
-                                    onClick = { toolsMachine = selectedMachine },
-                                    icon = FluentUi.Regular.WrenchScrewdriver
-                                ).takeUnless { remoteEnabled },
-                                ContextMenuAction(
-                                    label = stringResource(R.string.remote_server_unset_action),
-                                    onClick = { selectMachine(null) },
-                                    icon = Icons.Outlined.LinkOff
-                                )
-                            ),
-                            onDismissRequest = { machineMenu = false }
-                        )
-                    }
-                }
-            }
+        if (!remoteEnabled) {
+            DrawerRemoteAccessControls(onOpenRemoteMachines, onOpenTerminal, onPortForward, onSaveMachineTools)
         }
-    }
-
-    if (pickerOpen) {
-        ItemListSheet(
-            title = stringResource(R.string.remote_server_selection_title),
-            onDismissRequest = { pickerOpen = false },
-            items = machines.map { machine ->
-                val selected = selectedMachine?.id == machine.id
-                ItemListSheetItem(
-                    key = machine.id,
-                    value = machine,
-                    onClick = {
-                        selectMachine(machine.id)
-                        pickerOpen = false
-                    },
-                    selected = selected,
-                    modifier = Modifier.testTag("drawer_machine_picker_item_${machine.id}"),
-                    icon = {
-                        SharedIcon(
-                            if (machine.type.name == "GCLOUD_SHELL") Icons.Outlined.Cloud else Icons.Outlined.Computer,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(40.dp)
-                        )
-                    },
-                    actions = {
-                        if (selected) SharedIcon(Icons.Outlined.Check, null,
-                            tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-                    },
-                    content = {
-                        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(machine.name.ifBlank { stringResource(R.string.remote_server_unnamed) },
-                                style = MaterialTheme.typography.titleSmall,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(machine.displayHost, style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                )
-            },
-            listMaxHeight = 420.dp,
-            emptyMessage = stringResource(R.string.remote_servers_none_configured)
-        )
     }
 
     if (serverPickerOpen) {
@@ -280,8 +134,160 @@ internal fun DrawerRemoteControls(
             },
         )
     }
+}
 
-    toolsMachine?.takeUnless { remoteEnabled }?.let { machine ->
+@Composable
+private fun DrawerRemoteAccessControls(
+    onOpenRemoteMachines: () -> Unit,
+    onOpenTerminal: (RemoteMachine) -> Unit,
+    onPortForward: (RemoteMachine) -> Unit,
+    onSaveMachineTools: (RemoteMachine) -> Unit,
+) {
+    val controls = LocalToolControls.current
+    val machines = controls.machines
+    val selectedMachine = selectedRemoteMachine(controls.settings, machines)
+    var pickerOpen by rememberSaveable { mutableStateOf(false) }
+    var machineMenu by remember { mutableStateOf(false) }
+    var toolsMachine by remember { mutableStateOf<RemoteMachine?>(null) }
+
+    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp)
+        .testTag("drawer_remote_selected_machine"),
+        verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            modifier = Modifier.weight(1f)
+                .testTag("drawer_machine_picker_trigger")
+                .clip(RoundedCornerShape(12.dp))
+                .clickable { pickerOpen = true }
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            SharedIcon(if (selectedMachine?.type?.name == "GCLOUD_SHELL")
+                Icons.Outlined.Cloud else Icons.Outlined.Computer,
+                null, tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(21.dp))
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.drawer_remote_access), style = MaterialTheme.typography.labelSmall)
+                Text(
+                    selectedMachine?.let { it.name.ifBlank { it.displayHost } }
+                        ?: stringResource(R.string.remote_select_server),
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            SharedIcon(FluentUi.Regular.ChevronRight, null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(16.dp))
+        }
+        IconButton(onClick = onOpenRemoteMachines) {
+            SharedIcon(
+                FluentUi.Regular.Settings,
+                stringResource(R.string.tool_settings_accessibility, stringResource(R.string.drawer_remote_access))
+            )
+        }
+        if (selectedMachine != null) {
+            Box {
+                IconButton(onClick = { machineMenu = true },
+                    modifier = Modifier.size(40.dp)
+                        .testTag("drawer_machine_options_${selectedMachine.id}")) {
+                    SharedIcon(Icons.Default.MoreVert,
+                        stringResource(R.string.common_more_options),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (machineMenu) {
+                    val checked = remoteMachineEnabled(controls.settings, selectedMachine)
+                    val toggleLabel = stringResource(
+                        if (checked) R.string.remote_server_disable_action
+                        else R.string.remote_server_enable_action
+                    )
+                    ContextDropdownMenu(
+                        expanded = true,
+                        actions = listOf(
+                            ContextMenuAction(
+                                label = toggleLabel,
+                                onClick = { controls.setMachine(selectedMachine.id, !checked) },
+                                icon = Icons.Outlined.Computer,
+                                trailingContent = {
+                                    Switch(
+                                        checked = checked,
+                                        onCheckedChange = { controls.setMachine(selectedMachine.id, it) },
+                                        modifier = Modifier.testTag("drawer_machine_switch_" + selectedMachine.id)
+                                            .semantics { contentDescription = toggleLabel }
+                                    )
+                                }
+                            ),
+                            ContextMenuAction(
+                                label = stringResource(R.string.remote_server_open_terminal),
+                                onClick = { onOpenTerminal(selectedMachine) },
+                                iconRes = Icons.Outlined.Terminal
+                            ),
+                            ContextMenuAction(
+                                label = stringResource(R.string.remote_port_forward),
+                                onClick = { onPortForward(selectedMachine) },
+                                icon = Icons.Outlined.Hub
+                            ),
+                            ContextMenuAction(
+                                label = stringResource(R.string.common_tools),
+                                onClick = { toolsMachine = selectedMachine },
+                                icon = FluentUi.Regular.WrenchScrewdriver
+                            ),
+                            ContextMenuAction(
+                                label = stringResource(R.string.remote_server_unset_action),
+                                onClick = { controls.selectMachine(null) },
+                                icon = Icons.Outlined.LinkOff
+                            )
+                        ),
+                        onDismissRequest = { machineMenu = false }
+                    )
+                }
+            }
+        }
+    }
+
+    if (pickerOpen) {
+        ItemListSheet(
+            title = stringResource(R.string.remote_server_selection_title),
+            onDismissRequest = { pickerOpen = false },
+            items = machines.map { machine ->
+                val selected = selectedMachine?.id == machine.id
+                ItemListSheetItem(
+                    key = machine.id,
+                    value = machine,
+                    onClick = {
+                        controls.selectMachine(machine.id)
+                        pickerOpen = false
+                    },
+                    selected = selected,
+                    modifier = Modifier.testTag("drawer_machine_picker_item_${machine.id}"),
+                    icon = {
+                        SharedIcon(
+                            if (machine.type.name == "GCLOUD_SHELL") Icons.Outlined.Cloud else Icons.Outlined.Computer,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(40.dp)
+                        )
+                    },
+                    actions = {
+                        if (selected) SharedIcon(Icons.Outlined.Check, null,
+                            tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                    },
+                    content = {
+                        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(machine.name.ifBlank { stringResource(R.string.remote_server_unnamed) },
+                                style = MaterialTheme.typography.titleSmall,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(machine.displayHost, style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                )
+            },
+            listMaxHeight = 420.dp,
+            emptyMessage = stringResource(R.string.remote_servers_none_configured)
+        )
+    }
+
+    toolsMachine?.let { machine ->
         MachineToolsDialog(
             machine = machine,
             onDismiss = { toolsMachine = null },

@@ -26,6 +26,8 @@ import kotlinx.serialization.json.long
 import org.starfall.generative.features.home.chat.model.RemoteActionFailure
 import org.starfall.generative.features.home.chat.model.RemoteConnectionFailure
 import org.starfall.generative.features.home.chat.model.RemoteWorkspaceState
+import org.starfall.generative.features.home.shared.model.WorkspaceDirectory
+import org.starfall.generative.features.home.shared.model.WorkspaceDirectoryListing
 import org.starfall.generative.integrations.opencode.OpenCodeApi
 import org.starfall.generative.integrations.generativeserver.RemoteCacheScope
 import org.starfall.generative.integrations.generativeserver.RemoteConversationCache
@@ -43,7 +45,9 @@ class RemoteWorkspace(private val sessionFactory: suspend (String) -> Generative
     private val openCodeFactory: suspend (String) -> OpenCodeApi? = { null },
     private val resolveAttachment: (String) -> ServerAttachmentSource? = { null },
     private val resolveOpenCodeAttachment: (String) -> ServerAttachmentSource? = resolveAttachment,
-    private val restoreOpenCodeAttachment: suspend (String, String) -> String? = { _, _ -> null }) {
+    private val restoreOpenCodeAttachment: suspend (String, String) -> String? = { _, _ -> null },
+    private val loadWorkspaceDirectory: suspend (String) -> String? = { null },
+    private val saveWorkspaceDirectory: suspend (String, String) -> Unit = { _, _ -> }) {
     private val mutable = MutableStateFlow(RemoteWorkspaceState(restoring = loadActivation != null))
     val state: StateFlow<RemoteWorkspaceState> = mutable.asStateFlow()
     private var generation = 0L
@@ -93,6 +97,7 @@ class RemoteWorkspace(private val sessionFactory: suspend (String) -> Generative
     }
 
     private val activationWrites = Mutex()
+    private val workspaceDirectoryWrites = Mutex()
     private var activationError = false
     init {
         if (loadActivation != null) scope.launch {
@@ -154,15 +159,19 @@ class RemoteWorkspace(private val sessionFactory: suspend (String) -> Generative
                 activation.join()
                 if (epoch != generation) return@launch
                 if (activationError) { mutable.update { it.copy(busy = false, connecting = false, error = true) }; return@launch }
+                val directory = cacheOrNull { workspaceDirectoryWrites.withLock { loadWorkspaceDirectory(id) } }
+                if (epoch != generation) return@launch
+                mutable.update { it.copy(workspaceDirectory = directory) }
                 val openCodeApi = openCodeFactory(id)
                 if (epoch != generation) return@launch
                 if (openCodeApi != null) {
                     val workspace = OpenCodeWorkspace(
-                        id, scope, mutable, loadLastSession, saveLastSession, resolveOpenCodeAttachment, restoreOpenCodeAttachment
+                        id, openCodeApi, scope, mutable, loadLastSession, saveLastSession, resolveOpenCodeAttachment,
+                        restoreOpenCodeAttachment
                     )
                     openCode = workspace
                     mutable.update { it.copy(openCode = true) }
-                    workspace.connect(openCodeApi)
+                    workspace.connect(directory)
                     return@launch
                 }
                 // Private, encrypted cache provides an immediate read-only view while
@@ -233,6 +242,7 @@ class RemoteWorkspace(private val sessionFactory: suspend (String) -> Generative
                     mutable.value = RemoteWorkspaceState(enabled = true, connectionId = id, items = list.map { it.ui() }, revisions = revisions, providers = combined, localProviderIds = localIds,
                         providerId = selected.first, modelId = selected.second, snapshot = visible,
                         conversation = visible?.ui(), busy = next != null, capabilities = capabilities, catalogDiagnostics = diagnostics,
+                        workspaceDirectory = directory,
                         actionFailure = RemoteActionFailure.CONVERSATION_LOAD_FAILED.takeIf { missing })
                     if (next != null) select(next)
                 }
@@ -251,6 +261,40 @@ class RemoteWorkspace(private val sessionFactory: suspend (String) -> Generative
             finally { if (sessions !== opening) opening?.close() }
         }
     }
+
+    internal suspend fun workspaceDirectories(connectionId: String, path: String?): WorkspaceDirectoryListing {
+        val current = mutable.value
+        val epoch = generation
+        check(current.connectionId == connectionId && !current.connecting)
+        val listing = openCode?.directories(path) ?: run {
+            check(current.capabilities.workspaceBrowsing)
+            val page = checkNotNull(sessions).workspaceDirectories(path)
+            WorkspaceDirectoryListing(page.pwd, page.workspaces.map { WorkspaceDirectory(it.name, it.pwd) })
+        }
+        check(epoch == generation)
+        return listing
+    }
+
+    internal suspend fun selectWorkspaceDirectory(connectionId: String, path: String) {
+        val current = mutable.value
+        val epoch = generation
+        check(current.connectionId == connectionId && !current.connecting && path.isNotBlank())
+        if (current.workspaceDirectory == path && !current.error) return
+        suspend fun persist() = workspaceDirectoryWrites.withLock {
+            check(epoch == generation)
+            saveWorkspaceDirectory(connectionId, path)
+            check(epoch == generation)
+        }
+        val workspace = openCode
+        if (workspace != null) {
+            workspace.switchDirectory(path, ::persist)
+        } else {
+            check(current.capabilities.workspaceBrowsing && sessions != null)
+            persist()
+        }
+        mutable.update { it.copy(workspaceDirectory = path) }
+    }
+
     fun selectModel(provider: String, model: String) {
         openCode?.let { return it.selectModel(provider, model) }
         val current = mutable.value

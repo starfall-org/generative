@@ -14,6 +14,31 @@ import org.junit.Test
 import org.starfall.generative.integrations.generativeserver.*
 
 class GenerativeServerSessionsTest {
+    @Test fun workspaceBrowsingContinuesFromTheServerDirectoryAndCursor() = runBlocking {
+        val calls = mutableListOf<RpcRequest>()
+        val wire = object : GenerativeServerWire {
+            override fun authenticate(identity: PairedIdentity) = AccessToken("bearer", 900)
+            override fun events(token: AccessToken, sessionId: String, after: Long) = emptyList<SessionEvent>()
+            override fun rpc(token: AccessToken, request: RpcRequest): RpcReply {
+                calls += request
+                val payload = if (calls.size == 1) {
+                    """{"type":"workspace_list","pwd":"/work","workspaces":[{"name":"alpha","pwd":"/work/alpha"}],"next_after":"alpha"}"""
+                } else {
+                    """{"type":"workspace_list","pwd":"/work","workspaces":[{"name":"beta","pwd":"/work/beta"}]}"""
+                }
+                return RpcReply(request.id, true, Json.parseToJsonElement(payload))
+            }
+        }
+        val api = GenerativeServerSessions(GenerativeServerClient(wire, PairedIdentity("c", "secret", "s")))
+        val listing = api.workspaceDirectories(null)
+        assertEquals("/work", listing.pwd)
+        assertEquals(listOf("/work/alpha", "/work/beta"), listing.workspaces.map { it.pwd })
+        assertEquals(listOf("workspace.list", "workspace.list"), calls.map { it.op })
+        assertTrue(calls.all { it.sessionId == null })
+        assertEquals(Json.parseToJsonElement("{}"), calls[0].data)
+        assertEquals(Json.parseToJsonElement("""{"pwd":"/work","after":"alpha"}"""), calls[1].data)
+    }
+
     @Test fun remoteFileChunksAndDiscoveredToolsUseTheVersionedContract() = runBlocking {
         val calls = mutableListOf<RpcRequest>()
         val wire = object : GenerativeServerWire {

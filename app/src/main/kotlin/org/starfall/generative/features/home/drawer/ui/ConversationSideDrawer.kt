@@ -89,7 +89,11 @@ fun ConversationSideDrawer(
     modifier: Modifier = Modifier,
     providers: List<ModelProvider> = emptyList(),
     onSuggestConversationTitle: (suspend (String) -> Result<String>)? = null,
-    onOpenProject: (() -> Unit)? = null
+    onOpenProject: (() -> Unit)? = null,
+    workspaceDirectory: String? = null,
+    onOpenWorkspace: () -> Unit = {},
+    runtimeTitle: String? = null,
+    onOpenRuntimeTerminal: (() -> Unit)? = null,
 ) {
     val providersById = remember(providers) { providers.associateBy { it.id } }
     var search by rememberSaveable { mutableStateOf("") }
@@ -218,6 +222,9 @@ fun ConversationSideDrawer(
             ) {
             Column(Modifier.zIndex(1f)) {
                 ConversationDrawerAppBar(
+                    title = runtimeTitle.takeIf { remoteEnabled }
+                        ?: serverProfiles.firstOrNull { remoteEnabled && it.id == remoteConnectionId }?.name
+                        ?: stringResource(R.string.app_name),
                     remoteExpanded = remoteExpanded,
                     onToggleRemote = { remoteExpanded = !remoteExpanded },
                     searchExpanded = searchExpanded,
@@ -307,6 +314,12 @@ fun ConversationSideDrawer(
                 item(key = "quick-shortcuts") {
                     Column(Modifier.fillMaxWidth()) {
                         DrawerQuickShortcuts(
+                            remoteEnabled = remoteEnabled,
+                            workspaceDirectory = workspaceDirectory,
+                            onOpenWorkspace = onOpenWorkspace,
+                            onOpenRuntimeTerminal = onOpenRuntimeTerminal?.let { open ->
+                                { unfocusSearch(); open() }
+                            },
                             onOpenMediaStorage = {
                                 unfocusSearch()
                                 onOpenMediaStorage()

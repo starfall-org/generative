@@ -31,7 +31,8 @@ internal fun TerminalAppBar(
     onDisconnect: () -> Unit,
     onInputModeChange: (TerminalInputMode) -> Unit,
     onToggleIme: () -> Unit,
-    onToggleForceMouse: () -> Unit
+    onToggleForceMouse: () -> Unit,
+    runtime: Boolean = false,
 ) {
     TopAppBar(
         modifier = fadingAppBarSurface(),
@@ -45,7 +46,7 @@ internal fun TerminalAppBar(
                     SharedIcon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.common_back))
                 }
                 IconButton(onClick = onDisconnect) {
-                    SharedIcon(Icons.Outlined.LinkOff, stringResource(R.string.remote_server_terminal_disconnect_close))
+                    SharedIcon(Icons.Outlined.LinkOff, stringResource(if (runtime) R.string.runtime_terminal_detach else R.string.remote_server_terminal_disconnect_close))
                 }
             }
         },

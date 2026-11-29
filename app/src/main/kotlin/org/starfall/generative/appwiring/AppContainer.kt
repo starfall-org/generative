@@ -39,6 +39,8 @@ import org.starfall.generative.integrations.speech.SpeechAudioPlayer
 import org.starfall.generative.integrations.speech.SpeechSynthesisService
 import org.starfall.generative.integrations.speech.TtsHelper
 import org.starfall.generative.shared.helpers.networking.ToolHttp
+import org.starfall.generative.shared.model.remote.RuntimeTerminalOwner
+import org.starfall.generative.shared.subfeatures.terminal.RemoteTerminalSessions
 import org.starfall.generative.shared.model.AgentSkill
 import org.starfall.generative.shared.model.DEFAULT_AGENT_SKILL_ID
 import org.starfall.generative.shared.model.normalizeAgentSkillName
@@ -60,6 +62,7 @@ import org.starfall.generative.features.home.chat.logic.markdown.PersistentMarkd
 /** Application-scoped dependencies. ViewModels receive only their required dependencies. */
 class AppContainer(context: Context) {
     private val appContext = context.applicationContext
+    private val appMainScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val database = AppDatabase.getInstance(appContext)
     private val aiService = AiService(appContext, remoteAttachmentStore =
         org.starfall.generative.database.repositories.RemoteAttachmentRepository(database.remoteAttachmentDao()))
@@ -86,7 +89,7 @@ class AppContainer(context: Context) {
     private val remoteWorkspacePreferences = org.starfall.generative.database.preferences.RemoteWorkspacePreferences(appContext)
     val remoteWorkspace = org.starfall.generative.features.home.chat.logic.remote.RemoteWorkspace(
         { id -> org.starfall.generative.integrations.generativeserver.GenerativeServerSessions(serverClientFactory.create(id)) },
-        CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+        appMainScope,
         remoteWorkspacePreferences::lastSession, remoteWorkspacePreferences::setLastSession,
         remoteWorkspacePreferences::activeConnection, { id ->
             if (id != null && serverConnections.profile(id)?.selected == false) serverConnectionService.select(id)
@@ -103,7 +106,15 @@ class AppContainer(context: Context) {
             }
         }, resolveAttachment = { resolveServerAttachment(it) },
         resolveOpenCodeAttachment = { resolveServerAttachment(it, includeOpenCodeFiles = true) },
-        restoreOpenCodeAttachment = ::restoreOpenCodeAttachment)
+        restoreOpenCodeAttachment = ::restoreOpenCodeAttachment,
+        loadWorkspaceDirectory = { id -> workspaceOwner(id)?.let { remoteWorkspacePreferences.directory(it) } },
+        saveWorkspaceDirectory = { id, path ->
+            remoteWorkspacePreferences.setDirectory(checkNotNull(workspaceOwner(id)), path)
+        })
+
+    private suspend fun workspaceOwner(id: String): String? = serverConnections.profile(id)?.let {
+        listOf(it.id, it.transport, it.endpoint, it.clientId, it.serverId, it.pin, it.sshMachineId).joinToString("\u0000")
+    }
 
     private fun resolveServerAttachment(reference: String, includeOpenCodeFiles: Boolean = false): ServerAttachmentSource? {
         val uri = Uri.parse(reference)
@@ -143,6 +154,12 @@ class AppContainer(context: Context) {
 
     init {
         PersistentMarkdownAstCache.get(appContext)
+        appMainScope.launch {
+            serverConnectionService.profiles.collect { profiles ->
+                val owners = profiles.mapTo(mutableSetOf()) { RuntimeTerminalOwner(it.id, it.credentialRevision) }
+                RemoteTerminalSessions.syncRuntimeOwners(owners)
+            }
+        }
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { conversations.recoverPendingSaves() }
         // Keep the debug log's on/off state and scopes in step with App settings, from process start.
         CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {

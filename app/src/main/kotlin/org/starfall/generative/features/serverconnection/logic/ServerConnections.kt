@@ -50,6 +50,7 @@ import org.starfall.generative.shared.model.McpInfo
 import org.starfall.generative.shared.model.provider.ModelProvider
 import org.starfall.generative.shared.model.RemoteMachineType
 import org.starfall.generative.shared.model.RemoteMachine
+import org.starfall.generative.shared.model.remote.RuntimeTerminalOwner
 
 class ServerConnections(val repository: ServerConnectionRepository, private val clientFactory: suspend (String) -> GenerativeServerClient,
     private val cache: RemoteConversationCache? = null,
@@ -68,6 +69,28 @@ class ServerConnections(val repository: ServerConnectionRepository, private val 
     internal suspend fun openCode(id: String): OpenCodeApi {
         val connection = requireNotNull(repository.openCodeConnection(id))
         return OpenCodeApi(connection.profile.endpoint, connection.credentials)
+    }
+
+    internal fun terminalAccess(profile: ServerConnectionProfile, directory: String?): RuntimeTerminalAccess {
+        val usesOpenCode = profile.transport == "opencode"
+        val location = directory.takeIf { usesOpenCode }.orEmpty()
+        val key = "runtime-terminal:${profile.id}:${profile.credentialRevision}:$location"
+        suspend fun checkProfile() {
+            check(repository.profile(profile.id)?.credentialRevision == profile.credentialRevision)
+        }
+        val owner = RuntimeTerminalOwner(profile.id, profile.credentialRevision)
+        return RuntimeTerminalAccess(key, owner, profile.runtimeDisplayName) {
+            if (usesOpenCode) {
+                val connection = requireNotNull(repository.openCodeConnection(profile.id))
+                check(connection.profile.credentialRevision == owner.credentialRevision)
+                OpenCodeApi(connection.profile.endpoint, connection.credentials).terminals(directory)
+            } else {
+                generativeRuntimeTerminals(
+                    clientFactory = { checkProfile(); clientFactory(profile.id) },
+                    directory = directory,
+                )
+            }
+        }
     }
 
     suspend fun providerConfigFile(id: String, directory: String?) = openCode(id).providerConfigFile(directory)

@@ -50,6 +50,7 @@ import org.starfall.generative.features.machines.details.ui.RemoteMachineSetting
 import org.starfall.generative.features.machines.list.ui.RemoteMachinesScreen
 import org.starfall.generative.features.machines.list.ui.PortForwardDialog
 import org.starfall.generative.features.machines.shared.logic.RemoteMachinesViewModel
+import org.starfall.generative.features.serverconnection.logic.runtimeDisplayName
 import org.starfall.generative.features.machines.shared.ui.terminal.RemoteTerminalScreen
 import org.starfall.generative.features.menu.ui.AppMenuScreen
 import org.starfall.generative.features.customization.ui.CustomizationScreen
@@ -79,6 +80,7 @@ import org.starfall.generative.features.home.chat.ui.RemoteKeyDialog
 import org.starfall.generative.shared.ui.code.LocalCodeRenderingPreferences
 import org.starfall.generative.shared.ui.code.LocalOpenCodePreview
 import org.starfall.generative.features.home.drawer.ui.ConversationSideDrawer
+import org.starfall.generative.features.home.drawer.ui.WorkspaceDirectoryDialog
 import org.starfall.generative.shared.subfeatures.media.logic.ToolFiles
 import kotlinx.coroutines.CancellationException
 import org.starfall.generative.shared.model.ConversationListItem
@@ -301,12 +303,13 @@ internal fun AppNavigation(
     val retainedChats = remember { RetainedChatPages() }
     // A re-pair can reuse a connection ID but changes its server-side identity.
     // Never retain pages from the previous paired identity (even for equal chat IDs).
-    val remoteChatPages = remember { mutableMapOf<Triple<String, String, String>, RetainedChatPages>() }
+    val remoteChatPages = remember { mutableMapOf<Pair<Triple<String, String, String>, String?>, RetainedChatPages>() }
     val remoteChatIdentity = Triple(remote.connectionId.orEmpty(),
         serverProfiles.firstOrNull { it.id == remote.connectionId }?.clientId.orEmpty(),
         serverProfiles.firstOrNull { it.id == remote.connectionId }?.pin.orEmpty())
-    val retainedRemoteChats = remember(remoteChatIdentity) {
-        remoteChatPages.getOrPut(remoteChatIdentity) { RetainedChatPages() }
+    val remoteChatScope = remoteChatIdentity to remote.openCodeDirectory
+    val retainedRemoteChats = remember(remoteChatScope) {
+        remoteChatPages.getOrPut(remoteChatScope) { RetainedChatPages() }
     }
     val chatWorkspaceSavedState = rememberSaveableStateHolder()
     val drawerSavedState = rememberSaveableStateHolder()
@@ -314,9 +317,9 @@ internal fun AppNavigation(
     // Re-pairing preserves a profile ID, not the old owner's draft or drawer state.
     // Forget both the old composed pages and their saved-state snapshots after rotation.
     LaunchedEffect(remoteChatIdentity) {
-        remoteChatPages.keys.filter { it.first == remoteChatIdentity.first && it != remoteChatIdentity }.forEach { old ->
+        remoteChatPages.keys.filter { it.first.first == remoteChatIdentity.first && it.first != remoteChatIdentity }.forEach { old ->
             chatWorkspaceSavedState.removeState("remote:$old")
-            drawerSavedState.removeState("remote:$old")
+            drawerSavedState.removeState("remote:${old.first}")
             remoteChatPages.remove(old)
         }
     }
@@ -655,6 +658,7 @@ internal fun AppNavigation(
                                 scrimColor = drawerScrim,
                                 drawerContent = {
                                     drawerSavedState.SaveableStateProvider(if (remoteActive) remoteStateKey else "local") {
+                                    var workspaceDialogOpen by rememberSaveable(selectedIdentity) { mutableStateOf(false) }
                                     ConversationSideDrawer(
                                         conversations = if (remoteActive) remote.items.takeIf { remoteIdentityReady }.orEmpty() else conversations,
                                         providers = if (remoteActive) remote.providers.takeIf { remoteIdentityReady }.orEmpty() else providers,
@@ -735,8 +739,39 @@ internal fun AppNavigation(
                                         onOpenTerminal = { machine ->
                                             openTerminal(machine)
                                         },
-                                        onSaveMachineTools = remoteMachinesViewModel::saveMachineTools
+                                        onSaveMachineTools = remoteMachinesViewModel::saveMachineTools,
+                                        workspaceDirectory = remote.workspaceDirectory.takeIf { remoteIdentityReady },
+                                        onOpenWorkspace = { workspaceDialogOpen = true },
+                                        runtimeTitle = selectedServer?.runtimeDisplayName,
+                                        onOpenRuntimeTerminal = selectedServer?.takeIf { remoteIdentityReady }?.let { profile ->
+                                            {
+                                                val directory = remote.terminalDirectory
+                                                val route = "runtime-terminal/${Uri.encode(profile.id)}"
+                                                navController.navigate(if (directory == null) route else "$route?directory=${Uri.encode(directory)}") {
+                                                    launchSingleTop = true
+                                                }
+                                            }
+                                        },
                                     )
+                                    if (remoteActive && visibleDrawer.isOpen && workspaceDialogOpen) {
+                                        val id = remote.connectionId
+                                        val browseAvailable = id != null && remoteIdentityReady && !connecting &&
+                                            (remote.openCode || remote.capabilities.workspaceBrowsing)
+                                        WorkspaceDirectoryDialog(
+                                            initialDirectory = remote.workspaceDirectory.takeIf { remoteIdentityReady },
+                                            loadDirectories = if (browseAvailable && id != null) {
+                                                { path -> remoteWorkspace.workspaceDirectories(id, path) }
+                                            } else null,
+                                            unavailableMessage = stringResource(when {
+                                                connecting -> R.string.server_remote_loading
+                                                remote.error -> R.string.server_connection_offline
+                                                else -> R.string.drawer_workspace_unavailable
+                                            }),
+                                            confirmEnabled = !remote.openCode || (!remote.busy && !remote.running),
+                                            onConfirm = { path -> remoteWorkspace.selectWorkspaceDirectory(checkNotNull(id), path) },
+                                            onDismiss = { workspaceDialogOpen = false },
+                                        )
+                                    }
                                     }
                                 }
                             ) {
@@ -747,7 +782,7 @@ internal fun AppNavigation(
                             if (visible) { val placeable = measurable.measure(constraints); layout(placeable.width, placeable.height) { placeable.place(0, 0) } }
                             else layout(0, 0) { }
                         }) {
-                        ChatWorkspaceState(chatWorkspaceSavedState, remotePage, remoteChatIdentity.toString()) {
+                        ChatWorkspaceState(chatWorkspaceSavedState, remotePage, remoteChatScope.toString()) {
                         RetainedChatConversations(
                             state = if (remotePage) retainedRemoteChats else retainedChats,
                             conversation = if (remotePage) remote.conversation.takeIf { remoteIdentityReady } else currentConvState.value,
@@ -969,6 +1004,38 @@ internal fun AppNavigation(
                         }
                             }
                     }
+                    composable(
+                        "runtime-terminal/{runtimeId}?directory={directory}",
+                        arguments = listOf(
+                            navArgument("runtimeId") { type = NavType.StringType },
+                            navArgument("directory") {
+                                type = NavType.StringType
+                                nullable = true
+                                defaultValue = null
+                            },
+                        )
+                    ) { entry ->
+                        val runtimeId = entry.arguments?.getString("runtimeId")
+                        val directory = entry.arguments?.getString("directory")
+                        val profile = serverProfiles.firstOrNull { it.id == runtimeId }
+                        if (profile != null) {
+                            val access = remember(profile, directory) { serverConnections.terminalAccess(profile, directory) }
+                            key(access.key, directory) {
+                                RemoteTerminalScreen(
+                                    targetId = access.key,
+                                    targetLabel = access.displayName,
+                                    owner = access.owner,
+                                    loadRuntime = access.load,
+                                    onDismiss = { navController.popBackStack() },
+                                )
+                            }
+                        } else if (profilesLoaded) {
+                            LaunchedEffect(runtimeId) { navController.popBackStack() }
+                        } else {
+                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingIndicator() }
+                        }
+                    }
+
                     composable(
                         "terminal/{machineId}",
                         arguments = listOf(navArgument("machineId") { type = NavType.StringType })

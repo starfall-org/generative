@@ -44,9 +44,8 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.starfall.generative.R
-import org.starfall.generative.shared.model.RemoteMachine
+import org.starfall.generative.features.machines.shared.model.TerminalSessionRow
 import org.starfall.generative.shared.subfeatures.terminal.RemoteTerminalBridge
-import org.starfall.generative.shared.subfeatures.terminal.TerminalSlot
 import org.starfall.generative.shared.ui.icons.SharedIcon
 import org.starfall.generative.shared.ui.icons.Icons
 import org.starfall.generative.shared.ui.theme.LocalAmoledMode
@@ -56,13 +55,14 @@ internal const val MAX_TERMINAL_FONT_DP = 32
 
 @Composable
 internal fun TerminalSessionsSideBar(
-    machine: RemoteMachine,
-    slots: List<TerminalSlot>,
+    rows: List<TerminalSessionRow>,
+    runtime: Boolean,
     activeTerminalId: String?,
     connecting: Boolean,
-    onSelect: (TerminalSlot) -> Unit,
-    onClose: (TerminalSlot) -> Unit,
-    onNew: () -> Unit
+    onSelect: (TerminalSessionRow) -> Unit,
+    onClose: (TerminalSessionRow) -> Unit,
+    onNew: () -> Unit,
+    onRefresh: (() -> Unit)?
 ) {
     Surface(
         Modifier.width(252.dp).fillMaxHeight(),
@@ -82,12 +82,17 @@ internal fun TerminalSessionsSideBar(
                     )
                     Text(
                         stringResource(
-                            if (slots.isEmpty()) R.string.remote_server_terminal_disconnected
+                            if (rows.none { it.attached }) R.string.remote_server_terminal_disconnected
                             else R.string.remote_server_terminal_connected
                         ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                }
+                if (onRefresh != null) {
+                    IconButton(enabled = !connecting, onClick = onRefresh) {
+                        SharedIcon(Icons.Outlined.Refresh, stringResource(R.string.runtime_terminal_refresh))
+                    }
                 }
                 IconButton(enabled = !connecting, onClick = onNew) {
                     SharedIcon(Icons.Default.Add, stringResource(R.string.remote_server_terminal_add))
@@ -99,11 +104,12 @@ internal fun TerminalSessionsSideBar(
                 contentPadding = PaddingValues(horizontal = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                itemsIndexed(slots, key = { _, slot -> slot.terminal.id }) { index, slot ->
-                    val selected = slot.terminal.id == activeTerminalId
+                itemsIndexed(rows, key = { _, row -> row.id }) { index, row ->
+                    val selected = row.id == activeTerminalId
                     val amoledSelected = selected && LocalAmoledMode.current
                     Surface(
-                        onClick = { onSelect(slot) },
+                        onClick = { onSelect(row) },
+                        enabled = row.running && (row.attached || !connecting),
                         shape = RoundedCornerShape(12.dp),
                         color = if (selected && !amoledSelected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
                         border = if (amoledSelected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null,
@@ -114,10 +120,10 @@ internal fun TerminalSessionsSideBar(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            TerminalStatusDot(slot.terminal.isOpen)
+                            TerminalStatusDot(row.running)
                             Column(Modifier.weight(1f)) {
                                 Text(
-                                    stringResource(R.string.remote_server_terminal_tab, index + 1),
+                                    row.title?.takeIf { it.isNotBlank() } ?: stringResource(R.string.remote_server_terminal_tab, index + 1),
                                     style = MaterialTheme.typography.titleSmall,
                                     color = if (selected) {
                                         MaterialTheme.colorScheme.onPrimaryContainer
@@ -127,15 +133,17 @@ internal fun TerminalSessionsSideBar(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                                Text(
-                                    "${machine.username.ifBlank { "?" }}@${machine.displayHost}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                                row.subtitle?.let { subtitle ->
+                                    Text(
+                                        subtitle,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
-                            IconButton(onClick = { onClose(slot) }, modifier = Modifier.size(32.dp)) {
+                            IconButton(onClick = { onClose(row) }, enabled = !runtime || !connecting, modifier = Modifier.size(32.dp)) {
                                 SharedIcon(
                                     Icons.Default.Close,
                                     stringResource(R.string.remote_server_terminal_close_session),
@@ -145,10 +153,10 @@ internal fun TerminalSessionsSideBar(
                         }
                     }
                 }
-                if (slots.isEmpty()) {
+                if (rows.isEmpty()) {
                     item {
                         Text(
-                            stringResource(R.string.remote_server_terminal_no_sessions_hint),
+                            stringResource(if (runtime) R.string.runtime_terminal_no_sessions_hint else R.string.remote_server_terminal_no_sessions_hint),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)

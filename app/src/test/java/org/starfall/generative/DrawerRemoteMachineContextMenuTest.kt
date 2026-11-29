@@ -223,14 +223,12 @@ class DrawerRemoteMachineContextMenuTest {
         compose.runOnIdle { assertEquals(listOf("server", "other", "opencode", null), selections) }
     }
 
-    @Test fun remoteTerminalShortcutDoesNotChangeLocalChatTools() {
+    @Test fun remoteRuntimeHidesRemoteAccessAndRestoresLocalMachineSelection() {
         val localMachine = RemoteMachine("local-machine", "Local chat machine")
-        val terminalMachine = RemoteMachine("terminal", "Terminal machine")
-        val machines = listOf(localMachine, terminalMachine)
+        val machines = listOf(localMachine)
         var remoteEnabled by mutableStateOf(true)
         var settings by mutableStateOf(ToolSettings(selectedMachineId = localMachine.id)
             .withRemoteMachineEnabled(localMachine.id, true, machines.map { it.id }))
-        var terminal: RemoteMachine? = null
         compose.setContent {
             GenerativeTheme(themeMode = "LIGHT", amoledMode = false, dynamicColor = false) {
                 CompositionLocalProvider(LocalToolControls provides ToolControls(
@@ -242,21 +240,14 @@ class DrawerRemoteMachineContextMenuTest {
                         onOpenRemoteMachines = {},
                         remoteEnabled = remoteEnabled,
                         remoteConnectionId = "server".takeIf { remoteEnabled },
-                        onOpenTerminal = { terminal = it },
                         onSaveMachineTools = {}
                     )
                 }
             }
         }
-        compose.onNodeWithTag("drawer_machine_picker_trigger").performClick()
-        compose.onNodeWithTag("drawer_machine_picker_item_terminal").performClick()
-        compose.onNodeWithTag("drawer_machine_options_terminal").performClick()
-        compose.onNodeWithTag("drawer_machine_switch_terminal").assertDoesNotExist()
-        compose.onNodeWithText("Tools").assertDoesNotExist()
-        compose.onNodeWithText("Port Forward").assertIsDisplayed()
-        compose.onNodeWithText("Open terminal").performClick()
+        compose.onNodeWithTag("drawer_remote_selected_machine").assertDoesNotExist()
+        compose.onNodeWithTag("drawer_machine_picker_trigger").assertDoesNotExist()
         compose.runOnIdle {
-            assertEquals(terminalMachine.id, terminal?.id)
             assertEquals(localMachine.id, settings.selectedMachineId)
             remoteEnabled = false
         }

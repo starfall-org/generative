@@ -47,11 +47,10 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import org.starfall.generative.R
-import org.starfall.generative.shared.model.RemoteMachine
+import org.starfall.generative.features.machines.shared.model.TerminalSessionRow
 import org.starfall.generative.shared.model.remote.TerminalInputMode
 import org.starfall.generative.shared.subfeatures.terminal.RemoteMouseTouchListener
 import org.starfall.generative.shared.subfeatures.terminal.RemoteTerminalBridge
-import org.starfall.generative.shared.subfeatures.terminal.RemoteTerminalSessions
 import org.starfall.generative.shared.subfeatures.terminal.RemoteTerminalView
 import org.starfall.generative.shared.subfeatures.terminal.TerminalSlot
 import org.starfall.generative.shared.ui.ErrorContainer
@@ -63,7 +62,8 @@ import org.starfall.generative.shared.ui.layout.prominentContainerColor
 
 @Composable
 internal fun RemoteTerminalContent(
-    machine: RemoteMachine,
+    sessionRows: List<TerminalSessionRow>,
+    runtime: Boolean,
     terminalSlots: List<TerminalSlot>,
     activeTerminalId: String?,
     activeBridge: RemoteTerminalBridge?,
@@ -83,9 +83,11 @@ internal fun RemoteTerminalContent(
     onToggleIme: () -> Unit,
     onToggleForceMouse: () -> Unit,
     onOpenTerminal: () -> Unit,
-    onSelect: (TerminalSlot) -> Unit,
-    onClose: (TerminalSlot) -> Unit,
-    onNew: () -> Unit
+    onRetry: () -> Unit,
+    onSelect: (TerminalSessionRow) -> Unit,
+    onClose: (TerminalSessionRow) -> Unit,
+    onNew: () -> Unit,
+    onRefresh: (() -> Unit)?
 ) {
     val systemInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
     val keyboardInsets = WindowInsets.ime.exclude(systemInsets)
@@ -99,6 +101,7 @@ internal fun RemoteTerminalContent(
             onToggleSessions = onToggleSessions,
             onBack = onBack,
             onDisconnect = onDisconnect,
+            runtime = runtime,
             onInputModeChange = onInputModeChange,
             onToggleIme = onToggleIme,
             onToggleForceMouse = onToggleForceMouse
@@ -119,7 +122,9 @@ internal fun RemoteTerminalContent(
                         error = error,
                         secretRequestVisible = secretRequestVisible,
                         terminalForeground = terminalForeground,
-                        onOpenTerminal = onOpenTerminal
+                        onOpenTerminal = onOpenTerminal,
+                        onRetry = onRetry,
+                        runtime = runtime
                     )
                 }
             ) {
@@ -172,13 +177,14 @@ internal fun RemoteTerminalContent(
                 exit = shrinkHorizontally(shrinkTowards = Alignment.End) + fadeOut()
             ) {
                 TerminalSessionsSideBar(
-                    machine = machine,
-                    slots = terminalSlots,
+                    rows = sessionRows,
+                    runtime = runtime,
                     activeTerminalId = activeTerminalId,
                     connecting = connecting,
                     onSelect = onSelect,
                     onClose = onClose,
-                    onNew = onNew
+                    onNew = onNew,
+                    onRefresh = onRefresh
                 )
             }
         }
@@ -192,7 +198,9 @@ private fun BoxScope.TerminalOverlay(
     error: String?,
     secretRequestVisible: Boolean,
     terminalForeground: Color,
-    onOpenTerminal: () -> Unit
+    onOpenTerminal: () -> Unit,
+    onRetry: () -> Unit,
+    runtime: Boolean
 ) {
     if (connecting && error == null && !secretRequestVisible) {
         Surface(
@@ -229,7 +237,7 @@ private fun BoxScope.TerminalOverlay(
                 color = terminalForeground
             )
             Text(
-                stringResource(R.string.remote_server_terminal_no_sessions_hint),
+                stringResource(if (runtime) R.string.runtime_terminal_no_sessions_hint else R.string.remote_server_terminal_no_sessions_hint),
                 style = MaterialTheme.typography.bodySmall,
                 color = terminalForeground.copy(alpha = 0.65f)
             )
@@ -244,7 +252,7 @@ private fun BoxScope.TerminalOverlay(
         ErrorContainer(
             message = error,
             title = stringResource(R.string.remote_server_terminal_connection_error),
-            onRetry = onOpenTerminal,
+            onRetry = onRetry,
             modifier = Modifier.align(Alignment.Center).padding(16.dp)
         )
     }

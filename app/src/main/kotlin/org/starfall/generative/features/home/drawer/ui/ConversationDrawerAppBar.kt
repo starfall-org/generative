@@ -38,6 +38,7 @@ import org.starfall.generative.shared.ui.inputs.OutlinedTextField
 
 @Composable
 internal fun ConversationDrawerAppBar(
+    title: String = stringResource(R.string.app_name),
     remoteExpanded: Boolean,
     onToggleRemote: () -> Unit,
     searchExpanded: Boolean,
@@ -93,7 +94,8 @@ internal fun ConversationDrawerAppBar(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            stringResource(R.string.app_name),
+                            title,
+                            modifier = Modifier.weight(1f, fill = false),
                             style = MaterialTheme.typography.titleLarge,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis

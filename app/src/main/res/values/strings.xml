@@ -1421,6 +1421,22 @@
     <string name="server_remote_label">Remote Server</string>
     <string name="drawer_runtime" translatable="false">Runtime</string>
     <string name="drawer_runtime_local">Local</string>
+    <string name="drawer_terminal">Terminal</string>
+    <string name="runtime_terminal_unavailable">Terminal access is unavailable on this runtime.</string>
+    <string name="runtime_terminal_action_failed">The runtime could not complete the terminal action.</string>
+    <string name="runtime_terminal_no_sessions_hint">Open a terminal session to run commands on this runtime.</string>
+    <string name="runtime_terminal_refresh">Refresh terminal sessions</string>
+    <string name="runtime_terminal_detach">Disconnect terminal viewer</string>
+    <string name="drawer_open_workspace">Open Workspace</string>
+    <string name="drawer_workspace">Workspace</string>
+    <string name="drawer_edit_workspace">Edit Workspace</string>
+    <string name="drawer_workspace_open">Open</string>
+    <string name="drawer_workspace_parent">Go to parent folder</string>
+    <string name="drawer_workspace_loading">Loading folders…</string>
+    <string name="drawer_workspace_empty">No subfolders</string>
+    <string name="drawer_workspace_load_failed">Couldn’t load folders.</string>
+    <string name="drawer_workspace_save_failed">Couldn’t open this workspace.</string>
+    <string name="drawer_workspace_unavailable">Workspace browsing requires terminal access on this server.</string>
     <string name="server_remote_select">Select remote chat server</string>
     <string name="server_remote_offline">Remote server unavailable. Reconnect before sending.</string>
     <string name="server_remote_unsupported">This action is not available in remote chat.</string>

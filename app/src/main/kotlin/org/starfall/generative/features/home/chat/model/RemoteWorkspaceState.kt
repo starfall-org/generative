@@ -32,7 +32,9 @@ data class RemoteWorkspaceState(
     val openCodeDirectory: String? = null,
     val catalogDiagnostics: Map<Pair<String, String>, String> = emptyMap(),
     val providerDiagnostic: String? = null,
+    val workspaceDirectory: String? = null,
 ) {
+    val terminalDirectory: String? get() = workspaceDirectory ?: openCodeDirectory
     val selectedCatalogDiagnostic: String? get() = catalogDiagnostics[providerId to modelId]
     val canSubmit: Boolean get() = enabled && !busy && !running && !error && modelId.isNotBlank() && selectedCatalogDiagnostic == null &&
         (conversation != null || actionFailure != RemoteActionFailure.CONVERSATION_LOAD_FAILED)

@@ -11,10 +11,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonArray
@@ -40,6 +43,17 @@ data class ServerChatCapabilities(
     val providerOptions: ServerProviderOptions = ServerProviderOptions(),
     val attachmentUpload: ServerAttachmentUploadLimits? = null,
     val serverTools: Boolean = false,
+    val workspaceBrowsing: Boolean = false,
+)
+
+@Serializable
+internal data class ServerWorkspaceDirectory(val name: String, val pwd: String)
+
+@Serializable
+internal data class ServerWorkspacePage(
+    val pwd: String,
+    val workspaces: List<ServerWorkspaceDirectory>,
+    @SerialName("next_after") val nextAfter: String? = null,
 )
 
 /** Session RPCs preserve the complete server snapshot, including unrecognised fields. */
@@ -48,6 +62,14 @@ class GenerativeServerSessions(private val client: GenerativeServerClient) {
         val reply = client.rpc(RpcRequest(UUID.randomUUID().toString(), op, sessionId, data))
         return GenerativeServerCodec.requireSuccess(reply) ?: throw GenerativeServerProtocolException("Missing RPC data")
     }
+
+    internal suspend fun terminalOperations(): Set<String> =
+        request("capabilities.get").jsonObject["operations"]?.jsonArray.orEmpty().mapTo(mutableSetOf()) {
+            it.jsonPrimitive.content
+        }
+
+    internal suspend fun terminalRequest(operation: String, body: JsonObjectBuilder.() -> Unit = {}): JsonObject =
+        request(operation, data = buildJsonObject(body)).jsonObject
 
     fun close() = client.close()
 
@@ -89,7 +111,34 @@ class GenerativeServerSessions(private val client: GenerativeServerClient) {
                 negotiation?.get("attachment_upload"),
             ),
             serverTools = "tools.list" in operations,
+            workspaceBrowsing = "workspace.list" in operations,
         )
+    }
+
+    internal suspend fun workspaceDirectories(path: String?): ServerWorkspacePage = withConnection {
+        var directory = path
+        var after: String? = null
+        val entries = mutableListOf<ServerWorkspaceDirectory>()
+        do {
+            val data = buildJsonObject {
+                directory?.let { put("pwd", it) }
+                after?.let { put("after", it) }
+            }
+            val page = GenerativeServerCodec.json.decodeFromString<ServerWorkspacePage>(
+                request("workspace.list", data = data).toString()
+            )
+            if (page.pwd.isBlank() || (after != null && page.pwd != directory) || page.workspaces.size > 200 ||
+                entries.size + page.workspaces.size > 100_000 ||
+                page.workspaces.any { it.name.isBlank() || it.pwd.isBlank() } ||
+                (page.nextAfter != null && (page.workspaces.lastOrNull()?.name != page.nextAfter ||
+                    after == page.nextAfter))) {
+                throw GenerativeServerProtocolException("Invalid workspace page")
+            }
+            directory = page.pwd
+            entries += page.workspaces
+            after = page.nextAfter
+        } while (after != null)
+        ServerWorkspacePage(checkNotNull(directory), entries)
     }
 
     suspend fun list(): List<SessionListItem> {

@@ -21,6 +21,62 @@ import org.starfall.generative.integrations.opencode.OpenCodeApi
 import org.starfall.generative.integrations.opencode.OpenCodeCredentials
 
 class OpenCodeWorkspaceTest {
+    @Test fun selectedDirectoryScopesOpenCodeChatsAndIsRestored() = runBlocking {
+        MockWebServer().use { server ->
+            fun enqueue(body: String) = server.enqueue(MockResponse().setBody(body))
+            fun catalog(id: String) {
+                enqueue("""{"data":[]}""")
+                enqueue("""{"data":[]}""")
+                enqueue("""{"data":[{"id":"$id","time":{"created":1,"updated":2}}],"cursor":{}}""")
+            }
+            enqueue("""{"directory":"/work"}""")
+            catalog("default")
+            enqueue("""{"data":[{"path":"project space","type":"directory"},{"path":"ignore.txt","type":"file"}]}""")
+            server.enqueue(MockResponse().setResponseCode(404))
+            catalog("project")
+            enqueue("""{"directory":"/work"}""")
+            catalog("project")
+            var savedPath: String? = null
+            val workspace = RemoteWorkspace(
+                sessionFactory = { error("Unexpected protocol") },
+                scope = this,
+                openCodeFactory = { OpenCodeApi(server.url("/").toString(), OpenCodeCredentials("opencode", "secret")) },
+                loadWorkspaceDirectory = { savedPath },
+                saveWorkspaceDirectory = { _, path -> savedPath = path },
+            )
+
+            try {
+                workspace.enable("server")
+                val initial = withTimeout(5_000) { workspace.state.first { !it.busy } }
+                assertEquals("default", initial.items.single().id)
+                val directory = workspace.workspaceDirectories("server", null).children.single().path
+                assertEquals("/work/project space", directory)
+
+                val failed = runCatching { workspace.selectWorkspaceDirectory("server", directory) }
+                assertTrue(failed.isFailure)
+                assertEquals(initial, workspace.state.value)
+                assertEquals(null, savedPath)
+
+                workspace.selectWorkspaceDirectory("server", directory)
+                assertEquals(directory, savedPath)
+                assertEquals(directory, workspace.state.value.openCodeDirectory)
+                assertEquals("project", workspace.state.value.items.single().id)
+
+                workspace.disable()
+                workspace.enable("server")
+                val restored = withTimeout(5_000) { workspace.state.first { !it.busy } }
+                assertEquals(directory, restored.workspaceDirectory)
+                assertEquals(directory, restored.openCodeDirectory)
+                assertEquals("project", restored.items.single().id)
+                val requests = List(server.requestCount) { server.takeRequest().requestUrl }
+                assertEquals(listOf("/work", directory, directory),
+                    requests.filter { it?.encodedPath == "/api/session" }.map { it?.queryParameter("directory") })
+            } finally {
+                workspace.disable()
+            }
+        }
+    }
+
     @Test fun aLateOpenCodeRestoreCannotPublishIntoAnotherRuntime() = runBlocking {
         MockWebServer().use { server ->
             server.enqueue(MockResponse().setBody("""{"directory":"/old"}"""))

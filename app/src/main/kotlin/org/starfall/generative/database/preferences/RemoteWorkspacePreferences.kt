@@ -16,7 +16,7 @@ class RemoteWorkspacePreferences(private val context: Context) {
     suspend fun setActiveConnection(id: String?) {
         context.applicationContext.remoteWorkspaceStore.edit { prefs -> if (id == null) prefs.remove(activeKey) else prefs[activeKey] = id }
     }
-    private fun key(connectionId: String) = stringPreferencesKey("last_" + MessageDigest.getInstance("SHA-256")
+    private fun key(connectionId: String, prefix: String = "last_") = stringPreferencesKey(prefix + MessageDigest.getInstance("SHA-256")
         .digest(connectionId.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it.toInt() and 255) })
     suspend fun lastSession(connectionId: String): String? = context.applicationContext.remoteWorkspaceStore.data.first()[key(connectionId)]
     suspend fun setLastSession(connectionId: String, sessionId: String?) {
@@ -24,5 +24,12 @@ class RemoteWorkspacePreferences(private val context: Context) {
             val key = key(connectionId)
             if (sessionId == null) prefs.remove(key) else prefs[key] = sessionId
         }
+    }
+
+    suspend fun directory(owner: String): String? =
+        context.applicationContext.remoteWorkspaceStore.data.first()[key(owner, "directory_")]
+
+    suspend fun setDirectory(owner: String, path: String) {
+        context.applicationContext.remoteWorkspaceStore.edit { it[key(owner, "directory_")] = path }
     }
 }

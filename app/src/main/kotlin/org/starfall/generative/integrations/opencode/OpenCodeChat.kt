@@ -17,7 +17,7 @@ import org.starfall.generative.shared.model.language.ModelConfiguration
 import org.starfall.generative.shared.model.provider.ModelProvider
 import org.starfall.generative.shared.model.provider.ProviderConfiguration
 
-/** A chat connection scoped to the server's default location. */
+/** A chat connection scoped to a location on the server. */
 internal class OpenCodeChat(
     val api: OpenCodeApi,
     private val directory: String,

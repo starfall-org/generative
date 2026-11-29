@@ -2,6 +2,10 @@ package org.starfall.generative.features.home.chat.logic.remote
 
 import org.starfall.generative.features.home.chat.model.RemoteActionFailure
 import org.starfall.generative.features.home.chat.model.RemoteWorkspaceState
+import org.starfall.generative.features.home.shared.model.WorkspaceDirectory
+import org.starfall.generative.features.home.shared.model.WorkspaceDirectoryListing
+import org.starfall.generative.features.home.shared.model.workspaceChildPath
+import org.starfall.generative.features.home.shared.model.workspacePathName
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -39,6 +43,7 @@ import org.starfall.generative.shared.model.StoredMessage
 /** Owns the active OpenCode connection. All jobs are cancelled when the runtime changes. */
 internal class OpenCodeWorkspace(
     private val id: String,
+    private val api: OpenCodeApi,
     parentScope: CoroutineScope,
     private val state: MutableStateFlow<RemoteWorkspaceState>,
     private val loadLastSession: suspend (String) -> String?,
@@ -49,6 +54,8 @@ internal class OpenCodeWorkspace(
     private val scope = CoroutineScope(parentScope.coroutineContext + SupervisorJob(parentScope.coroutineContext[Job]))
     private var closed = false
     private lateinit var chat: OpenCodeChat
+    private var defaultDirectory: String? = null
+    private var sessionKey = id
     private var operation: Job? = null
     private var interrupt: Job? = null
     private var pendingDeletes = 0
@@ -60,14 +67,53 @@ internal class OpenCodeWorkspace(
         scope.cancel()
     }
 
-    suspend fun connect(api: OpenCodeApi) {
-        val directory = api.defaultDirectory()
-        chat = OpenCodeChat(api, directory, restoreAttachment)
-        val providers = chat.providers()
-        val items = chat.list()
-        val remembered = loadLastSession(id)?.takeIf { previous -> items.any { it.id == previous } }
+    suspend fun connect(directory: String?) {
+        val defaultPath = api.defaultDirectory()
+        defaultDirectory = defaultPath
+        loadDirectory(directory ?: defaultPath)
+    }
+
+    suspend fun directories(path: String?): WorkspaceDirectoryListing {
+        val directory = path ?: defaultDirectory ?: api.defaultDirectory()
+        val children = api.directories(directory).map { child ->
+            WorkspaceDirectory(workspacePathName(child), workspaceChildPath(directory, child))
+        }.distinctBy { it.path }
+        return WorkspaceDirectoryListing(directory, children)
+    }
+
+    suspend fun switchDirectory(directory: String, persist: suspend () -> Unit) {
+        val current = state.value
+        check(!closed && !current.busy && !current.running)
+        state.update { it.copy(busy = true) }
+        var switched = false
+        try {
+            if (directory == current.openCodeDirectory && !current.error) {
+                persist()
+            } else {
+                loadDirectory(directory, persist)
+                switched = true
+            }
+        } finally {
+            if (!switched && !closed) state.update { it.copy(busy = false) }
+        }
+    }
+
+    private suspend fun loadDirectory(directory: String, persist: suspend () -> Unit = {}) {
+        val nextChat = OpenCodeChat(api, directory, restoreAttachment)
+        val providers = nextChat.providers()
+        val items = nextChat.list()
+        val nextKey = if (directory == defaultDirectory) id else "opencode-directory:${id.length}:$id$directory"
+        val remembered = loadLastSession(nextKey)?.takeIf { previous -> items.any { it.id == previous } }
         currentCoroutineContext().ensureActive()
+        check(!closed)
+        persist()
+        currentCoroutineContext().ensureActive()
+        check(!closed)
+        chat = nextChat
+        sessionKey = nextKey
+        pendingNewSession = null
         state.update { it.copy(items = items, providers = providers, openCodeDirectory = directory, connecting = false,
+            conversation = null, loadingConversationId = remembered, actionFailure = null, error = false, connectionFailure = null,
             providerId = providers.firstOrNull()?.id.orEmpty(),
             modelId = providers.firstOrNull()?.config?.modelIds?.firstOrNull().orEmpty(),
             busy = remembered != null) }
@@ -86,7 +132,7 @@ internal class OpenCodeWorkspace(
         state.update { it.copy(busy = true, conversation = null, loadingConversationId = sessionId) }
         perform(RemoteActionFailure.CONVERSATION_LOAD_FAILED) {
             val conversation = chat.open(sessionId)
-            saveLastSession(id, sessionId)
+            saveLastSession(sessionKey, sessionId)
             currentCoroutineContext().ensureActive()
             state.update { current ->
                 val hasModel = conversation.providerId.isNotBlank() && conversation.modelId.isNotBlank()
@@ -106,7 +152,7 @@ internal class OpenCodeWorkspace(
         if (current.loadingConversationId != null) operation?.cancel()
         pendingNewSession = null
         state.update { it.copy(conversation = null, loadingConversationId = null) }
-        perform { saveLastSession(id, null) }
+        perform { saveLastSession(sessionKey, null) }
     }
 
     fun selectModel(provider: String, model: String) {
@@ -169,7 +215,7 @@ internal class OpenCodeWorkspace(
 
     private suspend fun rememberSession(sessionId: String) {
         // The server already owns the session even if local preferences cannot be written.
-        try { saveLastSession(id, sessionId) }
+        try { saveLastSession(sessionKey, sessionId) }
         catch (cancelled: CancellationException) { throw cancelled }
         catch (_: Exception) { }
     }
@@ -378,7 +424,7 @@ internal class OpenCodeWorkspace(
                 val active = state.value.conversation?.id == sessionId
                 state.update { it.copy(items = it.items.filterNot { row -> row.id == sessionId },
                     conversation = it.conversation?.takeUnless { conversation -> conversation.id == sessionId }) }
-                if (active) saveLastSession(id, null)
+                if (active) saveLastSession(sessionKey, null)
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) { state.update { it.copy(actionFailure = RemoteActionFailure.OPERATION_FAILED) } }
             finally {

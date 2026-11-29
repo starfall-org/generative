@@ -1,47 +1,80 @@
 package org.starfall.generative.shared.subfeatures.terminal
 
-import androidx.compose.runtime.mutableStateMapOf
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.starfall.generative.shared.model.remote.RemoteTerminalSession
+import org.starfall.generative.shared.model.remote.RuntimeTerminalOwner
 
-internal class TerminalSlot(
-    val terminal: RemoteTerminalSession,
-    val bridge: RemoteTerminalBridge
-) {
+internal class TerminalSlot(val terminal: RemoteTerminalSession, val bridge: RemoteTerminalBridge) {
     var readerJob: Job? = null
 }
 
-/**
- * Process-wide registry of open remote terminals. The terminal screen only displays what is
- * registered here, so leaving the screen no longer closes the sessions: they keep running and
- * recording output until the user closes them, the remote shell exits, or the machine disconnects.
- */
+internal data class TerminalSessionsState(
+    val slots: List<TerminalSlot> = emptyList(),
+    val activeId: String? = null,
+    val connectionLost: Boolean = false,
+    val exitedIds: Set<String> = emptySet(),
+)
+
+/** Process-wide viewer registry. Mutations run on Main and viewers survive leaving the terminal screen. */
 internal object RemoteTerminalSessions {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-    private val slots = mutableStateMapOf<String, List<TerminalSlot>>()
-    private val active = mutableStateMapOf<String, String?>()
-    private val lost = mutableStateMapOf<String, Boolean>()
+    private val targets = MutableStateFlow<Map<String, TerminalSessionsState>>(emptyMap())
+    private val runtimeTargets = mutableMapOf<String, RuntimeTerminalOwner>()
+    private val runtimeOwners = MutableStateFlow<Set<RuntimeTerminalOwner>?>(null)
 
-    fun slotsFor(machineId: String): List<TerminalSlot> = slots[machineId].orEmpty()
-    fun activeIdFor(machineId: String): String? = active[machineId]
-    fun setActive(machineId: String, terminalId: String?) { active[machineId] = terminalId }
-    fun connectionLost(machineId: String): Boolean = lost[machineId] == true
-    fun clearConnectionLost(machineId: String) { lost.remove(machineId) }
+    fun current(targetId: String): TerminalSessionsState = targets.value[targetId] ?: TerminalSessionsState()
 
-    /** Registers an opened terminal, makes it the active one and starts reading its output. */
-    fun register(machineId: String, terminal: RemoteTerminalSession, bridge: RemoteTerminalBridge): TerminalSlot {
+    fun observe(targetId: String): Flow<TerminalSessionsState> =
+        targets.map { it[targetId] ?: TerminalSessionsState() }.distinctUntilChanged()
+
+    fun slotsFor(targetId: String): List<TerminalSlot> = current(targetId).slots
+
+    fun isAvailable(owner: RuntimeTerminalOwner): Boolean = runtimeOwners.value?.contains(owner) != false
+
+    fun observeOwner(owner: RuntimeTerminalOwner): Flow<Boolean> =
+        runtimeOwners.map { it?.contains(owner) != false }.distinctUntilChanged()
+
+    fun syncRuntimeOwners(owners: Set<RuntimeTerminalOwner>) {
+        runtimeOwners.value = owners
+        runtimeTargets.filterValues { it !in owners }.keys.forEach(::closeAll)
+    }
+
+    fun select(targetId: String, terminalId: String) {
+        val state = current(targetId)
+        if (state.slots.any { it.terminal.id == terminalId }) publish(targetId, state.copy(activeId = terminalId))
+    }
+
+    fun clearConnectionLost(targetId: String) = publish(targetId, current(targetId).copy(connectionLost = false))
+
+    fun keepExitedIds(targetId: String, ids: Set<String>) {
+        val state = current(targetId)
+        publish(targetId, state.copy(exitedIds = state.exitedIds intersect ids))
+    }
+
+    /** Returns false when credentials changed while the viewer was opening. The caller releases it. */
+    fun register(targetId: String, terminal: RemoteTerminalSession, bridge: RemoteTerminalBridge,
+        owner: RuntimeTerminalOwner? = null): Boolean {
+        if (owner != null) {
+            if (!isAvailable(owner)) return false
+            runtimeTargets[targetId] = owner
+        }
         val slot = TerminalSlot(terminal, bridge)
-        slots[machineId] = slotsFor(machineId) + slot
-        active[machineId] = terminal.id
-        lost.remove(machineId)
-        bridge.onRemoteLost = { discardDead(machineId, slot, markLost = true) }
+        val state = current(targetId)
+        publish(targetId, state.copy(slots = state.slots + slot, activeId = terminal.id,
+            connectionLost = false, exitedIds = state.exitedIds - terminal.id))
+
+        bridge.onRemoteLost = { end(targetId, slot) }
         slot.readerJob = scope.launch(Dispatchers.IO) {
             val buffer = ByteArray(4096)
             try {
@@ -49,70 +82,67 @@ internal object RemoteTerminalSessions {
                     val count = terminal.input.read(buffer)
                     if (count < 0) break
                     val chunk = buffer.copyOf(count)
-                    // A renderer failure on one chunk must not end the loop: a dead reader leaves a
-                    // frozen screen on a session that is still alive.
+                    // Keep draining the stream if an individual chunk cannot be rendered.
                     withContext(Dispatchers.Main) { runCatching { bridge.append(chunk) } }
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: java.io.IOException) {
-                // Stream closed: handled below like an end of stream.
+                // Handle a closed stream like EOF.
             } catch (_: RuntimeException) {
-                // JSch can throw unchecked errors from a half-closed channel: same handling.
+                // JSch can throw unchecked errors from a half-closed channel.
             }
-            // The remote side ended the session (a local close cancels this job instead).
-            if (isActive) {
-                val cleanExit = terminal.exitStatus >= 0
-                withContext(Dispatchers.Main) { discardDead(machineId, slot, markLost = !cleanExit) }
-            }
+            if (isActive) withContext(Dispatchers.Main) { end(targetId, slot) }
         }
-        return slot
+        return true
     }
 
-    /** Removes a session that is gone on the remote side and releases everything it held. */
-    private fun discardDead(machineId: String, slot: TerminalSlot, markLost: Boolean) {
-        if (slot !in slotsFor(machineId)) return
+    fun pruneDead(targetId: String) {
+        slotsFor(targetId).filterNot { it.terminal.isOpen }.forEach { end(targetId, it) }
+    }
+
+    private fun end(targetId: String, slot: TerminalSlot) {
+        val exited = slot.terminal.exitStatus >= 0
+        remove(targetId, slot, connectionLost = !exited, exited = exited)
+    }
+
+    fun close(targetId: String, terminalId: String) {
+        slotsFor(targetId).firstOrNull { it.terminal.id == terminalId }?.let { remove(targetId, it) }
+        val state = current(targetId)
+        publish(targetId, state.copy(exitedIds = state.exitedIds - terminalId))
+    }
+
+    fun closeAll(targetId: String) {
+        val slots = slotsFor(targetId)
+        publish(targetId, TerminalSessionsState())
+        slots.forEach(::release)
+    }
+
+    private fun remove(targetId: String, slot: TerminalSlot, connectionLost: Boolean = false, exited: Boolean = false) {
+        val state = current(targetId)
+        val index = state.slots.indexOf(slot)
+        if (index == -1) return
+        val remaining = state.slots - slot
+        val active = if (state.activeId != slot.terminal.id) state.activeId
+            else remaining.getOrNull(index.coerceAtMost(remaining.lastIndex))?.terminal?.id
+        val exitedIds = if (exited && targetId in runtimeTargets) state.exitedIds + slot.terminal.id else state.exitedIds
+        publish(targetId, TerminalSessionsState(remaining, active,
+            state.connectionLost || (connectionLost && remaining.isEmpty()), exitedIds))
+        release(slot)
+    }
+
+    private fun publish(targetId: String, state: TerminalSessionsState) {
+        if (state == TerminalSessionsState()) {
+            runtimeTargets.remove(targetId)
+            targets.value = targets.value - targetId
+        } else {
+            targets.value = targets.value + (targetId to state)
+        }
+    }
+
+    private fun release(slot: TerminalSlot) {
         slot.readerJob?.cancel()
-        remove(machineId, slot)
-        slot.bridge.close()
-        slot.terminal.close()
-        if (markLost && slotsFor(machineId).isEmpty()) lost[machineId] = true
-    }
-
-    /**
-     * Drops sessions whose channel is no longer open but that nothing noticed yet (a reader stuck on a
-     * dead socket, or output that stopped arriving), so the screen never shows a terminal that is gone.
-     */
-    fun pruneDead(machineId: String) {
-        slotsFor(machineId).toList().forEach { slot ->
-            if (!slot.terminal.isOpen) discardDead(machineId, slot, markLost = slot.terminal.exitStatus < 0)
-        }
-    }
-
-    /** Closes one terminal channel. The connection manager handles idle SSH connections. */
-    fun close(machineId: String, slot: TerminalSlot) {
-        slot.readerJob?.cancel()
-        slot.bridge.close()
-        slot.terminal.close()
-        remove(machineId, slot)
-    }
-
-    fun closeAll(machineId: String) {
-        slotsFor(machineId).toList().forEach { slot -> close(machineId, slot) }
-    }
-
-    private fun remove(machineId: String, slot: TerminalSlot) {
-        val before = slotsFor(machineId)
-        val index = before.indexOf(slot)
-        val after = before.filterNot { it === slot }
-        if (after.isEmpty()) {
-            slots.remove(machineId)
-            active.remove(machineId)
-            return
-        }
-        slots[machineId] = after
-        if (active[machineId] == slot.terminal.id) {
-            active[machineId] = after[index.coerceIn(0, after.lastIndex)].terminal.id
-        }
+        runCatching { slot.bridge.close() }
+        runCatching { slot.terminal.close() }
     }
 }
