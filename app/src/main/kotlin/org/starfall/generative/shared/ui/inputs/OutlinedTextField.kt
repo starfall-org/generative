@@ -104,7 +104,8 @@ fun OutlinedTextField(
     minLines: Int = 1,
     interactionSource: MutableInteractionSource? = null,
     shape: Shape = OutlinedTextFieldDefaults.shape,
-    colors: TextFieldColors = OutlinedTextFieldDefaults.colors()
+    colors: TextFieldColors = OutlinedTextFieldDefaults.colors(),
+    privateImeInput: Boolean = false
 ) {
     var fieldValue by remember { mutableStateOf(TextFieldValue(value)) }
 
@@ -118,36 +119,38 @@ fun OutlinedTextField(
         if (syncedValue !== fieldValue) fieldValue = syncedValue
     }
 
-    MaterialOutlinedTextField(
-        value = fieldValue,
-        onValueChange = { updated ->
-            fieldValue = updated
-            if (updated.text != value) onValueChange(updated.text)
-        },
-        modifier = modifier.dismissInputFocusOnOutsidePress().selectAllOnTripleClick {
-            fieldValue = fieldValue.copy(selection = TextRange(0, fieldValue.text.length))
-        },
-        enabled = enabled,
-        readOnly = readOnly,
-        textStyle = textStyle,
-        label = label,
-        placeholder = placeholder,
-        leadingIcon = leadingIcon,
-        trailingIcon = trailingIcon,
-        prefix = prefix,
-        suffix = suffix,
-        supportingText = supportingText,
-        isError = isError,
-        visualTransformation = visualTransformation,
-        keyboardOptions = keyboardOptions,
-        keyboardActions = keyboardActions,
-        singleLine = singleLine,
-        maxLines = maxLines,
-        minLines = minLines,
-        interactionSource = interactionSource,
-        shape = shape,
-        colors = colors
-    )
+    WithLiteralInputPolicy(keyboardOptions, privateImeInput) {
+        MaterialOutlinedTextField(
+            value = fieldValue,
+            onValueChange = { updated ->
+                fieldValue = updated
+                if (updated.text != value) onValueChange(updated.text)
+            },
+            modifier = modifier.dismissInputFocusOnOutsidePress().selectAllOnTripleClick {
+                fieldValue = fieldValue.copy(selection = TextRange(0, fieldValue.text.length))
+            },
+            enabled = enabled,
+            readOnly = readOnly,
+            textStyle = textStyle,
+            label = label,
+            placeholder = placeholder,
+            leadingIcon = leadingIcon,
+            trailingIcon = trailingIcon,
+            prefix = prefix,
+            suffix = suffix,
+            supportingText = supportingText,
+            isError = isError,
+            visualTransformation = visualTransformation,
+            keyboardOptions = keyboardOptions,
+            keyboardActions = keyboardActions,
+            singleLine = singleLine,
+            maxLines = maxLines,
+            minLines = minLines,
+            interactionSource = interactionSource,
+            shape = shape,
+            colors = colors
+        )
+    }
 }
 
 /** Caller-managed text selection, for editable fields such as cursor-aware autocomplete. */
@@ -171,25 +174,27 @@ fun OutlinedTextField(
     maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
     colors: TextFieldColors = OutlinedTextFieldDefaults.colors()
 ) {
-    MaterialOutlinedTextField(
-        value = value,
-        onValueChange = onValueChange,
-        modifier = modifier.dismissInputFocusOnOutsidePress().selectAllOnTripleClick {
-            onValueChange(value.copy(selection = TextRange(0, value.text.length)))
-        },
-        textStyle = textStyle,
-        label = label,
-        placeholder = placeholder,
-        leadingIcon = leadingIcon,
-        trailingIcon = trailingIcon,
-        supportingText = supportingText,
-        isError = isError,
-        keyboardOptions = keyboardOptions,
-        keyboardActions = keyboardActions,
-        shape = shape,
-        singleLine = singleLine,
-        minLines = minLines,
-        maxLines = maxLines,
-        colors = colors
-    )
+    WithLiteralInputPolicy(keyboardOptions) {
+        MaterialOutlinedTextField(
+            value = value,
+            onValueChange = onValueChange,
+            modifier = modifier.dismissInputFocusOnOutsidePress().selectAllOnTripleClick {
+                onValueChange(value.copy(selection = TextRange(0, value.text.length)))
+            },
+            textStyle = textStyle,
+            label = label,
+            placeholder = placeholder,
+            leadingIcon = leadingIcon,
+            trailingIcon = trailingIcon,
+            supportingText = supportingText,
+            isError = isError,
+            keyboardOptions = keyboardOptions,
+            keyboardActions = keyboardActions,
+            shape = shape,
+            singleLine = singleLine,
+            minLines = minLines,
+            maxLines = maxLines,
+            colors = colors
+        )
+    }
 }

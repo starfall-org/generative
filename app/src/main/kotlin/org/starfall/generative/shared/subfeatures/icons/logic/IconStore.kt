@@ -62,7 +62,11 @@ internal fun iconMatchNames(name: String, model: Boolean): List<String> {
 class IconLookup(val data: Any?)
 
 /** Icons belong to the app, independent of temporary photo-picker URI permissions. */
-class IconStore(private val context: Context) {
+class IconStore internal constructor(
+    private val context: Context,
+    private val faviconService: FaviconService?
+) {
+    constructor(context: Context) : this(context, null)
     private val directory get() = File(context.filesDir, "entity-icons").apply { mkdirs() }
 
     private val preferences = context.applicationPreferences().stringPreferences("named-entity-icons")
@@ -394,7 +398,7 @@ class IconStore(private val context: Context) {
         val key = "favicon:${name.lowercase(java.util.Locale.ROOT)}"
         if ((failedDownloads[key] ?: 0L) > System.currentTimeMillis()) return@withContext
         try {
-            val result = FaviconService(context).get("", homepage)
+            val result = (faviconService ?: FaviconService(context)).get("", homepage)
             try {
                 synchronized(mutationLock) {
                     if (!alreadyAvailable()) {

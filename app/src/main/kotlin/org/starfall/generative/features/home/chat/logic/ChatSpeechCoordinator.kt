@@ -8,6 +8,7 @@ import org.starfall.generative.integrations.speech.SpeechAudioPlayer
 import org.starfall.generative.integrations.speech.SpeechPlaybackNotification
 import org.starfall.generative.integrations.speech.SpeechSynthesisService
 import org.starfall.generative.integrations.speech.TtsHelper
+import org.starfall.generative.integrations.speech.SpeechPlaybackResult
 import org.starfall.generative.shared.helpers.speech.speechText
 import org.starfall.generative.shared.helpers.speech.speechChunks
 import org.starfall.generative.integrations.speech.SpeechPlaybackException
@@ -36,20 +37,24 @@ internal class ChatSpeechCoordinator(
     private val activeTestService = MutableStateFlow<String?>(null)
     val activeTestServiceId = activeTestService.asStateFlow()
 
-    fun speakWithService(service: SpeechService, text: String, messageId: String? = null, isTest: Boolean = false) {
+    fun speakWithService(
+        service: SpeechService, text: String, messageId: String? = null, isTest: Boolean = false,
+        onComplete: (SpeechPlaybackResult) -> Unit = {},
+    ) {
         val plainText = speechText(text, includeCodeBlocks = preferences.value.ttsReadCodeBlocks)
-        if (plainText.isBlank()) return
+        if (plainText.isBlank()) { onComplete(SpeechPlaybackResult.COMPLETED); return }
         stop()
         notification?.clearFailure()
         val request = requestNumber
         activeMessage.value = messageId
         if (isTest) activeTestService.value = service.id
-        val onFinished = {
+        val onFinished = { result: SpeechPlaybackResult ->
             if (request == requestNumber) {
                 activeMessage.value = null
                 activeTestService.value = null
                 notification?.hide()
             }
+            onComplete(result)
         }
         val onStarted = {
             if (request == requestNumber) notification?.show(service.name) { stop() }
@@ -61,10 +66,11 @@ internal class ChatSpeechCoordinator(
             tts.reportError(detail, reasonRes)
         }
         if (service.engine == SpeechEngine.SYSTEM) {
-            tts.speak(plainText, service.speed, service.pitch, service.voice, onStarted = onStarted, onFinished = onFinished)
+            tts.speakWithResult(plainText, service.speed, service.pitch, service.voice, onStarted = onStarted, onFinished = onFinished)
             return
         }
-        job = scope.launch {
+        job = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            var result = SpeechPlaybackResult.FAILED
             try {
                 val provider = if (service.engine.standalone) null else providers.value.find { it.id == service.provider }
                 if (!service.engine.standalone) {
@@ -103,12 +109,15 @@ internal class ChatSpeechCoordinator(
                         }
                     )
                 }
-            } catch (e: CancellationException) { throw e
+                result = SpeechPlaybackResult.COMPLETED
+            } catch (e: CancellationException) {
+                result = SpeechPlaybackResult.STOPPED
+                throw e
             } catch (e: SpeechPlaybackException) {
                 reportFailure(R.string.speech_playback_failed)
             } catch (e: Exception) {
                 reportFailure(R.string.speech_synthesis_failed, e.localizedMessage)
-            } finally { onFinished() }
+            } finally { onFinished(result) }
         }
     }
 
@@ -119,6 +128,25 @@ internal class ChatSpeechCoordinator(
         val service = selectedId?.let { id -> available.find { it.id == id } }
             ?: return
         speakWithService(service, text, messageId)
+    }
+
+    suspend fun speakVoiceReply(text: String, messageId: String) {
+        val available = services.value
+        val selectedId = available.effectiveTtsProviderId(preferences.value.selectedSpeechServiceId)
+        val service = available.firstOrNull { it.id == selectedId } ?: return
+        val completed = CompletableDeferred<SpeechPlaybackResult>()
+        speakWithService(service, text, messageId, onComplete = { completed.complete(it) })
+        val request = requestNumber
+        try {
+            // A broken system engine can fail to invoke its completion callback.
+            when (withTimeoutOrNull(5 * 60_000L) { completed.await() }) {
+                SpeechPlaybackResult.FAILED -> error("Voice reply playback failed")
+                null -> error("Voice reply playback timed out")
+                else -> Unit
+            }
+        } finally {
+            if (!completed.isCompleted && request == requestNumber) stop()
+        }
     }
 
     fun stop() {

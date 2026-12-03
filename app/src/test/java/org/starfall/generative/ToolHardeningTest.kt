@@ -6,6 +6,9 @@ import kotlinx.serialization.json.*
 import okhttp3.mockwebserver.*
 import org.junit.Assert.*
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import org.starfall.generative.shared.model.*
 import org.starfall.generative.integrations.mcp.McpService
 import org.starfall.generative.shared.subfeatures.media.logic.*
@@ -21,6 +24,8 @@ import org.starfall.generative.shared.model.provider.ModelProvider
 import org.starfall.generative.features.home.chat.logic.tool.prepareGenericToolResult
 import org.starfall.generative.features.home.shared.logic.prepareToolResult
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [28])
 class ToolHardeningTest {
     private fun json(text: String) = Json.parseToJsonElement(text).jsonObject
     private fun rejected(block: () -> Unit) {

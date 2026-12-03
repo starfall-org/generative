@@ -139,6 +139,21 @@ class McpAttachmentsTest {
         assertEquals(listOf("id2", "id3"), attachments.attachedIds(8))
     }
 
+    @Test fun listPagesPastLoadedAndPreviouslyListedConnectors() {
+        val attachments = McpAttachments(entries(8), McpAttachmentSettings(
+            strategy = McpDynamicStrategy.ALL, listLimit = 2
+        ))
+        fun ids(page: kotlinx.serialization.json.JsonObject) =
+            page.getValue("mcps").jsonArray.map { it.jsonObject.getValue("mcp_id").jsonPrimitive.content }
+
+        val first = attachments.execute("list_mcps", buildJsonObject {})
+        assertEquals(listOf("id1", "id2"), ids(first))
+        attachments.load("id2", "id3")
+        assertEquals(listOf("id1", "id4"), ids(attachments.execute("list_mcps", buildJsonObject {})))
+        val later = attachments.execute("list_mcps", buildJsonObject { put("cursor", first.getValue("next_cursor")) })
+        assertEquals(listOf("id4", "id5"), ids(later))
+    }
+
     private fun McpAttachments.load(vararg ids: String) =
         replayLoad(buildJsonObject { put("mcp_ids", JsonArray(ids.map { JsonPrimitive(it) })) })
 

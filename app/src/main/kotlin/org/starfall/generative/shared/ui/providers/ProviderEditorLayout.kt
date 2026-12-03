@@ -5,13 +5,11 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
-import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.VisualTransformation
 import org.starfall.generative.shared.model.api.ModelApiType
+import org.starfall.generative.shared.ui.inputs.UrlKeyboardOptions
 import org.starfall.generative.shared.ui.inputs.OutlinedTextField
 import org.starfall.generative.shared.ui.icons.Icons
 import org.starfall.generative.shared.ui.icons.SharedIcon
@@ -22,7 +20,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import org.starfall.generative.R
-import org.starfall.generative.shared.ui.layout.AppSwipeTabs
+import org.starfall.generative.shared.ui.layout.AppBarTabRow
+import org.starfall.generative.shared.ui.layout.AppSwipePager
 import org.starfall.generative.shared.ui.screens.EditorScreenTemplate
 
 /** The provider editor renders configuration and an optional model management capability. */
@@ -33,11 +32,14 @@ internal fun ProviderEditorLayout(
     actions: @Composable RowScope.() -> Unit = {},
     configuration: @Composable ColumnScope.() -> Unit
 ) {
-    EditorScreenTemplate(title = title, onBack = onBack, modifier = Modifier.fillMaxSize(), actions = actions) { padding ->
+    EditorScreenTemplate(title = title, onBack = onBack, modifier = Modifier.fillMaxSize(), actions = actions,
+        appBarContent = if (pager != null && models != null) ({
+            AppBarTabRow(listOf(stringResource(R.string.common_configuration), stringResource(R.string.provider_models)), pager)
+        }) else null
+    ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
             if (pager != null && models != null) {
-                AppSwipeTabs(tabs = listOf(stringResource(R.string.common_configuration), stringResource(R.string.provider_models)),
-                    pagerState = pager, modifier = Modifier.weight(1f).fillMaxWidth()) { page ->
+                AppSwipePager(pagerState = pager, modifier = Modifier.weight(1f).fillMaxWidth()) { page ->
                     if (page == 0) ProviderConfigurationForm(configuration) else models()
                 }
             } else ProviderConfigurationForm(configuration)
@@ -78,7 +80,7 @@ internal fun ProviderBaseUrlField(type: ModelApiType, value: String, valid: Bool
                 SharedIcon(Icons.Outlined.Language, stringResource(R.string.provider_restore_default_url))
             }
         },
-        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Password),
+        keyboardOptions = UrlKeyboardOptions,
         visualTransformation = VisualTransformation.None,
         singleLine = true, modifier = Modifier.fillMaxWidth()
     )

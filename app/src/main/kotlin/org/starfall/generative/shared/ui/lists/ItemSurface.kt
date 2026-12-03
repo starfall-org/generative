@@ -1,5 +1,6 @@
 package org.starfall.generative.shared.ui.lists
 
+import org.starfall.generative.shared.ui.inputs.hapticClick
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
@@ -30,11 +31,12 @@ fun ItemSurface(
     if (onClick == null && onLongClick == null) {
         Surface(modifier = modifier.fillMaxWidth(), shape = shape, color = color, border = border, content = content)
     } else if (onLongClick == null && onClick != null) {
-        Surface(onClick = onClick, modifier = modifier.fillMaxWidth(), shape = shape,
+        Surface(onClick = hapticClick(onClick), modifier = modifier.fillMaxWidth(), shape = shape,
             color = color, border = border, content = content)
     } else {
+        val click: () -> Unit = if (onClick != null) hapticClick(onClick) else ({ Unit })
         Surface(modifier = modifier.fillMaxWidth().clip(shape).combinedClickable(
-            onClick = onClick ?: {}, onLongClick = onLongClick
+            onClick = click, onLongClick = onLongClick
         ), shape = shape, color = color, border = border, content = content)
     }
 }

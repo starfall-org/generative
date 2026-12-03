@@ -15,6 +15,9 @@ import org.starfall.generative.shared.model.preferences.CodeBlockDisplayMode
 import org.starfall.generative.shared.model.preferences.DEFAULT_MESSAGE_FONT_SIZE
 import org.starfall.generative.shared.model.preferences.DEFAULT_CODE_BLOCK_MAX_LINES
 import org.starfall.generative.shared.model.preferences.DEFAULT_WORD_WRAP_COLUMN
+import org.starfall.generative.shared.model.preferences.CODE_BLOCK_MAX_LINES_RANGE
+import org.starfall.generative.shared.model.preferences.MESSAGE_FONT_SIZE_RANGE
+import org.starfall.generative.shared.model.preferences.WORD_WRAP_COLUMN_RANGE
 import org.starfall.generative.shared.model.preferences.MessageFontFamily
 import org.starfall.generative.shared.model.preferences.WordWrapMode
 import org.starfall.generative.shared.ui.icons.SharedIcon
@@ -51,7 +54,7 @@ internal fun CodeRenderingPreferences(
             title = stringResource(R.string.word_wrap_column_count),
             value = preferences.wordWrapColumn,
             defaultValue = DEFAULT_WORD_WRAP_COLUMN,
-            range = 1..Int.MAX_VALUE,
+            range = WORD_WRAP_COLUMN_RANGE,
             tag = "word-wrap-column",
             onValueChange = onColumnChange
         )
@@ -74,7 +77,7 @@ internal fun CodeRenderingPreferences(
             title = stringResource(R.string.code_block_max_lines),
             value = preferences.codeBlockMaxLines,
             defaultValue = DEFAULT_CODE_BLOCK_MAX_LINES,
-            range = 1..10_000,
+            range = CODE_BLOCK_MAX_LINES_RANGE,
             tag = "code-block-max-lines",
             onValueChange = onCodeBlockMaxLinesChange
         )
@@ -111,7 +114,11 @@ internal fun TextAppearancePreferences(
         Row(verticalAlignment = Alignment.CenterVertically) {
             val fontSize = preferences.messageFontSize.toFloat()
             val sliderState = remember {
-                SliderState(value = fontSize, steps = 11, trackRange = 12f..24f)
+                SliderState(
+                    value = fontSize,
+                    steps = MESSAGE_FONT_SIZE_RANGE.last - MESSAGE_FONT_SIZE_RANGE.first - 1,
+                    trackRange = MESSAGE_FONT_SIZE_RANGE.first.toFloat()..MESSAGE_FONT_SIZE_RANGE.last.toFloat(),
+                )
             }
             sliderState.value = fontSize
             Slider(

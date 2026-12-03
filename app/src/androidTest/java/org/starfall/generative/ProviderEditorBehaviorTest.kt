@@ -221,13 +221,50 @@ compose.onNode(hasText("Reasoning")).performScrollTo().performClick()
             ProviderEditor(provider.copy(config = provider.config.copy(headers = mapOf("X-Test" to "value"))), false,
                 onSaveModels = { _, _ -> }, onReorderModels = { _, _ -> }, onDismiss = {}, onSave = {})
         } }
-        compose.onNodeWithText("Headers").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Custom Headers").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("X-Test").assertDoesNotExist()
-        compose.onNodeWithText("Headers").performClick()
+        compose.onNodeWithText("Custom Headers").performClick()
         compose.onNodeWithText("X-Test").assertExists()
         compose.onNodeWithContentDescription("Add").assertExists()
         compose.onNodeWithContentDescription("Close").performClick()
         compose.onNodeWithText("X-Test").assertDoesNotExist()
+    }
+
+    @Test fun proxyDialogPreservesExistingConfigurationAndAppliesOnlyConfirmedChanges() {
+        val original = mapOf("url" to "http://proxy.example.test:8080")
+        var saved: ModelProvider? = null
+        compose.setScreenContent { MaterialTheme {
+            ProviderEditor(provider.copy(config = provider.config.copy(httpProxy = original)), false,
+                onSaveModels = { _, _ -> }, onReorderModels = { _, _ -> },
+                onDismiss = {}, onSave = { saved = it })
+        } }
+        compose.onNodeWithText("Custom Endpoints").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Proxy Configuration").performScrollTo().performClick()
+        compose.onNodeWithTag("provider-proxy-host").assertTextContains("proxy.example.test")
+        compose.onNodeWithTag("provider-proxy-port").assertTextContains("8080")
+        compose.onNodeWithTag("provider-proxy-port").performTextReplacement("65536")
+        compose.onNodeWithTag("provider-proxy-save").assertIsNotEnabled()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithText("Save").performClick()
+        compose.runOnIdle { assertEquals(original, saved?.config?.httpProxy) }
+
+        compose.onNodeWithText("Proxy Configuration").performScrollTo().performClick()
+        compose.onNodeWithTag("provider-proxy-port").performTextReplacement("3128")
+        compose.onNodeWithTag("provider-proxy-save").performClick()
+        compose.onNodeWithText("Save").performClick()
+        compose.runOnIdle {
+            assertEquals(mapOf("host" to "proxy.example.test", "port" to "3128"), saved?.config?.httpProxy)
+            assertTrue(saved!!.config.socksProxy.isEmpty())
+        }
+        compose.onNodeWithText("Proxy Configuration").performScrollTo().performClick()
+        compose.onNodeWithTag("provider-proxy-type").performClick()
+        compose.onNodeWithText("Off").performClick()
+        compose.onNodeWithTag("provider-proxy-save").performClick()
+        compose.onNodeWithText("Save").performClick()
+        compose.runOnIdle {
+            assertTrue(saved!!.config.httpProxy.isEmpty())
+            assertTrue(saved!!.config.socksProxy.isEmpty())
+        }
     }
 
     @Test fun multipleApiKeysImportExistingKeyAddSelectEditAndDelete() {
@@ -315,11 +352,11 @@ compose.onNode(hasText("Reasoning")).performScrollTo().performClick()
                 onDismiss = {}, onSave = { fullSaved = it },
                 onUpdateAuxiliary = { _, change -> persisted = persisted.withAuxiliaryChange(change) })
         } }
-        compose.onNodeWithText("Headers").performScrollTo().performClick()
+        compose.onNodeWithText("Custom Headers").performScrollTo().performClick()
         compose.onNodeWithTag("provider-header-0-value").performTextReplacement("changed")
         compose.onNodeWithContentDescription("Close").performClick()
         compose.runOnIdle { assertEquals("old", persisted.config.headers["X-Existing"]) }
-        compose.onNodeWithText("Headers").performScrollTo().performClick()
+        compose.onNodeWithText("Custom Headers").performScrollTo().performClick()
         compose.onNodeWithContentDescription("Add").performClick()
         compose.onNodeWithTag("provider-header-1-key").performTextReplacement("X-New")
         compose.onNodeWithTag("provider-header-1-value").performTextReplacement("added")
@@ -333,7 +370,7 @@ compose.onNode(hasText("Reasoning")).performScrollTo().performClick()
             assertEquals("changed", fullSaved?.config?.headers?.get("X-Existing"))
             assertEquals("added", fullSaved?.config?.headers?.get("X-New"))
         }
-        compose.onNodeWithText("Headers").performScrollTo().performClick()
+        compose.onNodeWithText("Custom Headers").performScrollTo().performClick()
         compose.onNodeWithTag("provider-header-1-key").assertExists()
         compose.onNodeWithTag("provider-header-1-delete").performClick()
         compose.onNodeWithContentDescription("Close").performClick()

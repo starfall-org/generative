@@ -16,6 +16,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.swipeRight
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -89,8 +90,9 @@ class ProviderFolderTouchTest {
         }
         compose.waitForIdle()
         compose.mainClock.autoAdvance = false
-        compose.runOnUiThread { opened.value = false }
-        compose.mainClock.advanceTimeByFrame()
+        compose.onNodeWithTag("provider_folder_header_gesture_group").performTouchInput { swipeRight() }
+        compose.runOnIdle { assertEquals(false, opened.value) }
+        compose.mainClock.advanceTimeBy(48)
         compose.onNodeWithTag("root-tap-target").performTouchInput { click(center) }
         compose.runOnIdle {
             assertEquals(1, rootClicks)

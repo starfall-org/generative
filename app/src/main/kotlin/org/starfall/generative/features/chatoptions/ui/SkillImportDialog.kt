@@ -8,6 +8,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.OutlinedButton
+import org.starfall.generative.shared.ui.inputs.UrlKeyboardOptions
 import org.starfall.generative.shared.ui.inputs.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -19,9 +20,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import org.starfall.generative.R
 import org.starfall.generative.shared.ui.dialogs.AlertDialog
@@ -58,8 +56,7 @@ internal fun SkillImportDialog(
                     modifier = Modifier.fillMaxWidth().testTag("agent_skill_github_url"),
                     singleLine = true,
                     enabled = !busy,
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None,
-                        autoCorrectEnabled = false, keyboardType = KeyboardType.Password)
+                    keyboardOptions = UrlKeyboardOptions
                 )
                 if (busy) CircularProgressIndicator(modifier = Modifier.align(Alignment.CenterHorizontally))
                 error?.let { Text(it, color = androidx.compose.material3.MaterialTheme.colorScheme.error) }

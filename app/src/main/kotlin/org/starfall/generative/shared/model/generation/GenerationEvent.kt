@@ -11,5 +11,5 @@ sealed interface GenerationEvent {
     data class Tool(val activity: ToolActivity) : GenerationEvent
     data class Usage(val usage: TokenUsage) : GenerationEvent
     /** A user message inserted between a completed tool turn and the next model turn. */
-    data class UserMessage(val message: StoredMessage) : GenerationEvent
+    data class UserMessage(val message: StoredMessage, val accept: () -> Boolean = { true }) : GenerationEvent
 }

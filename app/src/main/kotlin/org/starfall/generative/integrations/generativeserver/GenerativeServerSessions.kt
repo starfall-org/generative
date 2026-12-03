@@ -44,6 +44,7 @@ data class ServerChatCapabilities(
     val attachmentUpload: ServerAttachmentUploadLimits? = null,
     val serverTools: Boolean = false,
     val workspaceBrowsing: Boolean = false,
+    val serverToolSettings: Boolean = false,
 )
 
 @Serializable
@@ -111,6 +112,7 @@ class GenerativeServerSessions(private val client: GenerativeServerClient) {
                 negotiation?.get("attachment_upload"),
             ),
             serverTools = "tools.list" in operations,
+            serverToolSettings = operations.containsAll(setOf("tools.list", "tools.set_enabled")),
             workspaceBrowsing = "workspace.list" in operations,
         )
     }
@@ -331,6 +333,12 @@ class GenerativeServerSessions(private val client: GenerativeServerClient) {
     }
 
     internal suspend fun listTools(): List<ServerTool> = decodeServerTools(request("tools.list"))
+
+    internal suspend fun setToolEnabled(id: String, enabled: Boolean): List<ServerTool> =
+        decodeServerTools(request("tools.set_enabled", data = buildJsonObject {
+            put("id", id)
+            put("enabled", enabled)
+        }))
 
     suspend fun catalog(): ProviderCatalog {
         val catalog = GenerativeServerCodec.json.decodeFromString<ProviderCatalog>(request("provider.catalog").toString())

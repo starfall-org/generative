@@ -1,5 +1,8 @@
 package org.starfall.generative.shared.ui.dialogs
 
+import androidx.compose.ui.platform.LocalHapticFeedback
+import org.starfall.generative.shared.ui.inputs.appHapticFeedback
+import org.starfall.generative.shared.ui.layout.ApplySystemBarVisibility
 import org.starfall.generative.shared.ui.layout.fadingVerticalScroll
 import org.starfall.generative.shared.ui.inputs.InputFocusHost
 import android.app.Activity
@@ -113,6 +116,7 @@ private fun ConfigureAmoledDialogWindow() {
     while (view != null && window == null) {
         if (view is DialogWindowProvider) window = view.window else view = view.parent as? View
     }
+    ApplySystemBarVisibility(window)
     DisposableEffect(window, dark, amoled) {
         val target = window
         val oldDimAmount = target?.attributes?.dimAmount
@@ -148,6 +152,7 @@ fun Dialog(
     AmoledDialogBackdrop()
     androidx.compose.ui.window.Dialog(onDismissRequest, properties = properties) {
         ConfigureAmoledDialogWindow()
+        CompositionLocalProvider(LocalHapticFeedback provides appHapticFeedback()) {
         val insets = if (edgeToEdge) Modifier else Modifier.safeDrawingPadding().imePadding()
         InputFocusHost(insets) {
             val surfaceModifier = if (edgeToEdge) modifier.fillMaxSize()
@@ -201,6 +206,7 @@ fun Dialog(
                 }
                 }
             }
+        }
         }
     }
 }

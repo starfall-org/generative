@@ -64,12 +64,12 @@ class AppSheetAnchorsTest {
             }
         }
         val handle = compose.onNodeWithTag("bottom-sheet-drag-handle")
-        val height = with(compose.density) { 800.dp.toPx() }
-        val handleHeight = with(compose.density) { 48.dp.toPx() }
-        // Stop as soon as the handle enters the window, before show() settles.
+        val screenHeightPx = with(compose.density) { 800.dp.toPx() }
+        val visibleDistance = with(compose.density) { 112.dp.toPx() }
+        // Start during entrance, once the handle and the end of the swipe are on screen.
         var frames = 0
         while (with(compose.density) { handle.getUnclippedBoundsInRoot().top.toPx() } >=
-            height - handleHeight && frames++ < 120
+            screenHeightPx - visibleDistance && frames++ < 120
         ) {
             compose.mainClock.advanceTimeByFrame()
             compose.waitForIdle()
@@ -78,8 +78,7 @@ class AppSheetAnchorsTest {
         assertEquals(0, dismissals)
         handle.performTouchInput {
             down(center)
-            moveBy(Offset(0f, height), delayMillis = 200)
-            moveBy(Offset.Zero, delayMillis = 200)
+            moveBy(Offset(0f, 64.dp.toPx()), delayMillis = 200)
             up()
         }
         compose.mainClock.autoAdvance = true
@@ -105,8 +104,7 @@ class AppSheetAnchorsTest {
         compose.waitForIdle()
         assertEquals("Entrance must not dismiss the sheet", 0, dismissals)
         val sheet = compose.onNodeWithTag("bottom-sheet-window")
-        val bounds = sheet.getUnclippedBoundsInRoot()
-        val height = with(compose.density) { (bounds.bottom - bounds.top).toPx() }
+        val height = sheet.fetchSemanticsNode().boundsInRoot.height
         compose.onNodeWithTag(if (throughList) "dismiss-list" else "bottom-sheet-drag-handle").performTouchInput {
             down(center)
             moveBy(Offset(0f, height * 0.8f), delayMillis = 1000)
@@ -145,7 +143,7 @@ class AppSheetAnchorsTest {
     }
 
     @Test
-    fun shortContentRemainsContentSizedWhenDraggedUp() {
+    fun shortContentKeepsContentSizedAndFullHeightStops() {
         compose.setContent {
             MaterialTheme {
                 BottomSheet(onDismissRequest = {}) { Text("Short sheet") }
@@ -160,7 +158,7 @@ class AppSheetAnchorsTest {
             .getUnclippedBoundsInRoot().top
         assertTrue("Short content should start below half screen rather than at 50%",
             with(compose.density) { partialTop.toPx() } > 450f)
-        assertEquals("Dragging up must not add empty space to short content", partialTop.value, expandedTop.value, 2f)
+        assertTrue("Short content must still have a full-height stop", expandedTop < partialTop)
     }
 
     @Test
@@ -185,11 +183,11 @@ class AppSheetAnchorsTest {
         compose.waitForIdle()
         val fullTop = compose.onNodeWithTag("bottom-sheet-window")
             .getUnclippedBoundsInRoot().top
-        assertEquals("Medium content already opens at its natural height", defaultTop.value, fullTop.value, 2f)
+        assertTrue("Medium content must still expand to maximum", fullTop < defaultTop)
     }
 
     @Test
-    fun fixedFractionSheetsKeepTheirConfiguredHeight() {
+    fun fixedFractionSheetsCanExpandBeyondTheirInitialHeight() {
         compose.setContent {
             MaterialTheme {
                 BottomSheet(onDismissRequest = {}, fixedHeightFraction = 0.82f) {
@@ -204,10 +202,10 @@ class AppSheetAnchorsTest {
         compose.waitForIdle()
         val expandedTop = compose.onNodeWithTag("bottom-sheet-window")
             .getUnclippedBoundsInRoot().top
-        assertEquals("Dragging up keeps the configured fraction", partialTop.value, expandedTop.value, 2f)
+        assertTrue("Fixed-fraction sheets retain the full-height anchor", expandedTop < partialTop)
     }
     @Test
-    fun downwardDragFromExpandedPresentationDismisses() {
+    fun expandedPresentationCanCollapseToItsContentSizedAnchor() {
         var dismissals = 0
         compose.setContent {
             MaterialTheme {
@@ -218,9 +216,22 @@ class AppSheetAnchorsTest {
             }
         }
         compose.waitForIdle()
-        compose.onNodeWithTag("bottom-sheet-drag-handle").performTouchInput { swipeDown() }
+        val sheet = compose.onNodeWithTag("bottom-sheet-window")
+        val handle = compose.onNodeWithTag("bottom-sheet-drag-handle")
+        val expandedTop = sheet.getUnclippedBoundsInRoot().top
+        val distance = sheet.fetchSemanticsNode().boundsInRoot.height * 0.3f
+        handle.performTouchInput {
+            down(center)
+            repeat(8) { moveBy(Offset(0f, distance / 8), delayMillis = 80) }
+            moveBy(Offset.Zero, delayMillis = 200)
+            up()
+        }
         compose.waitForIdle()
-        compose.runOnIdle { assertEquals(1, dismissals) }
+        val partialTop = sheet.getUnclippedBoundsInRoot().top
+        assertTrue("Expanded sheets can return to the content-sized anchor", partialTop > expandedTop)
+        assertEquals("Collapsing must not dismiss the sheet", 0, dismissals)
+        handle.performTouchInput { swipeUp() }
+        compose.waitForIdle()
+        assertEquals(expandedTop.value, sheet.getUnclippedBoundsInRoot().top.value, 2f)
     }
-
 }

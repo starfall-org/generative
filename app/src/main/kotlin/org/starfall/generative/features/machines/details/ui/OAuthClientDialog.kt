@@ -1,5 +1,6 @@
 package org.starfall.generative.features.machines.details.ui
 
+import org.starfall.generative.shared.ui.inputs.LiteralKeyboardOptions
 import org.starfall.generative.shared.ui.inputs.SelectionDropdown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -37,7 +38,8 @@ internal fun OAuthClientDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 RemoteTextField(name, { name = it }, stringResource(R.string.common_name))
-                RemoteTextField(clientId, { clientId = it }, stringResource(R.string.client_id))
+                RemoteTextField(clientId, { clientId = it }, stringResource(R.string.client_id),
+                    keyboardOptions = LiteralKeyboardOptions)
                 SelectionDropdown(
                     label = stringResource(R.string.remote_server_oauth_client_type),
                     options = GoogleOAuthClientType.entries.map { option ->
@@ -50,7 +52,8 @@ internal fun OAuthClientDialog(
                     onSelect = { clientType = it }
                 )
                 if (clientType == GoogleOAuthClientType.DESKTOP) {
-                    RemoteTextField(secret, { secret = it }, stringResource(R.string.client_secret), visual = PasswordVisualTransformation())
+                    RemoteTextField(secret, { secret = it }, stringResource(R.string.client_secret),
+                        visual = PasswordVisualTransformation(), keyboardOptions = LiteralKeyboardOptions, privateImeInput = true)
                 }
             }
         },

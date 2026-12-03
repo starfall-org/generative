@@ -19,7 +19,6 @@ import org.starfall.generative.features.settings.ui.AppSettings
 import org.starfall.generative.features.settings.ui.DeveloperOptionsScreen
 import org.starfall.generative.features.settings.ui.LauncherDragTestScreen
 import org.starfall.generative.shared.model.preferences.AppPreferences
-import org.starfall.generative.shared.ui.screens.EditorScreenTemplate
 import org.starfall.generative.shared.ui.screens.PreviewScreenTemplate
 
 internal fun RetainedNavGraphBuilder.settingsScreens(
@@ -59,8 +58,9 @@ internal fun RetainedNavGraphBuilder.settingsScreens(
             onNavigateToMcp = { openConfiguration(AppDestination.MCP) },
             onNavigateToCustomHttpTools = { openConfiguration(AppDestination.CUSTOM_HTTP_TOOLS) },
             onNavigateToSpeech = { openConfiguration(AppDestination.SPEECH) },
+            onNavigateToVoice = { openConfiguration(AppDestination.VOICE) },
             onNavigateToRemoteMachines = { openConfiguration(AppDestination.REMOTE_MACHINES) },
-            onNavigateToServerConnections = { openConfiguration(AppDestination.SERVER_CONNECTIONS) },
+            onNavigateToServerRuntime = { openConfiguration(AppDestination.SERVER_RUNTIME) },
             onNavigateToStorage = { openConfiguration(AppDestination.STORAGE) },
             onNavigateToAppSettings = { openConfiguration(AppDestination.APP_SETTINGS) },
             onNavigateToIcons = { openConfiguration(AppDestination.ICONS) },
@@ -71,56 +71,54 @@ internal fun RetainedNavGraphBuilder.settingsScreens(
     }
 
     composable(AppDestination.APP_SETTINGS.route) {
-        EditorScreenTemplate(
-            title = stringResource(R.string.settings_general_settings),
-            onBack = { navController.popBackStack() }
-        ) { editorPadding ->
-                AppSettings(
-                    scaffoldPadding = editorPadding,
-                    appPreferences = appPrefs,
-                    onThemeChange = { mode ->
-                        settingsViewModel.setThemeMode(mode)
-                    },
-                    onAmoledChange = { use ->
-                        settingsViewModel.setUseAmoled(use)
-                    },
-                    onHideStatusBarChange = { value ->
-                        settingsViewModel.setHideStatusBar(value)
-                    },
-                    onWordWrapModeChange = settingsViewModel::setWordWrapMode,
-                    onWordWrapColumnChange = settingsViewModel::setWordWrapColumn,
-                    onCodePreviewEnabledChange = settingsViewModel::setCodePreviewEnabled,
-                    onCodeBlockDisplayModeChange = settingsViewModel::setCodeBlockDisplayMode,
-                    onCodeBlockMaxLinesChange = settingsViewModel::setCodeBlockMaxLines,
-                    onCodeBlockIncludeUndefinedChange = settingsViewModel::setCodeBlockIncludeUndefined,
-                    onMessageFontSizeChange = settingsViewModel::setMessageFontSize,
-                    onMessageFontSizeCustomChange = settingsViewModel::setMessageFontSizeCustom,
-                    onMessageFontFamilyChange = settingsViewModel::setMessageFontFamily,
-                    onContinueLastConversationChange = { value ->
-                        settingsViewModel.setContinueLastConversation(value)
-                    },
-                    onPersistSelectedModelChange = { value ->
-                        setPersistSelectedModel(value)
-                    },
-                    onInstructionSelectionModeChange = settingsViewModel::setInstructionSelectionMode,
-                    onAutoScrollChange = settingsViewModel::setAutoScroll,
-                    onEnableVibrationChange = { value ->
-                        settingsViewModel.setEnableVibration(value)
-                    },
-                    onOpenDeveloperOptions = { openConfiguration(AppDestination.DEVELOPER_OPTIONS) },
-                    onLatexModeChange = { mode ->
-                        settingsViewModel.setLatexMode(mode)
-                    },
-                    onTtsReadCodeBlocksChange = settingsViewModel::setTtsReadCodeBlocks,
-                    onToolRoundLimitEnabledChange = settingsViewModel::setToolRoundLimitEnabled,
-                    onToolRoundLimitChange = settingsViewModel::setToolRoundLimit,
-                    onToolCallStrategyChange = settingsViewModel::setToolCallStrategy,
-                    onToolCallConcurrentLimitChange = settingsViewModel::setToolCallConcurrentLimit,
-                    onMcpAttachmentsChange = settingsViewModel::setMcpAttachments,
-                    onScreenWakelockModeChange = settingsViewModel::setScreenWakelockMode,
-                    onAppLanguageChange = settingsViewModel::setAppLanguage,
-                )
-        }
+        AppSettings(
+            onBack = { navController.popBackStack() },
+            appPreferences = appPrefs,
+            onThemeChange = { mode ->
+                settingsViewModel.setThemeMode(mode)
+            },
+            onAmoledChange = { use ->
+                settingsViewModel.setUseAmoled(use)
+            },
+            onHideStatusBarChange = { value ->
+                settingsViewModel.setHideStatusBar(value)
+            },
+            onHideNavigationBarChange = settingsViewModel::setHideNavigationBar,
+            onWordWrapModeChange = settingsViewModel::setWordWrapMode,
+            onWordWrapColumnChange = settingsViewModel::setWordWrapColumn,
+            onCodePreviewEnabledChange = settingsViewModel::setCodePreviewEnabled,
+            onCodeBlockDisplayModeChange = settingsViewModel::setCodeBlockDisplayMode,
+            onCodeBlockMaxLinesChange = settingsViewModel::setCodeBlockMaxLines,
+            onCodeBlockIncludeUndefinedChange = settingsViewModel::setCodeBlockIncludeUndefined,
+            onMessageFontSizeChange = settingsViewModel::setMessageFontSize,
+            onMessageFontSizeCustomChange = settingsViewModel::setMessageFontSizeCustom,
+            onMessageFontFamilyChange = settingsViewModel::setMessageFontFamily,
+            onContinueLastConversationChange = { value ->
+                settingsViewModel.setContinueLastConversation(value)
+            },
+            onPersistSelectedModelChange = { value ->
+                setPersistSelectedModel(value)
+            },
+            onInstructionSelectionModeChange = settingsViewModel::setInstructionSelectionMode,
+            onAutoScrollChange = settingsViewModel::setAutoScroll,
+            onEnableVibrationChange = { value ->
+                settingsViewModel.setEnableVibration(value)
+            },
+            onOpenDeveloperOptions = { openConfiguration(AppDestination.DEVELOPER_OPTIONS) },
+            onLatexModeChange = { mode ->
+                settingsViewModel.setLatexMode(mode)
+            },
+            onTtsReadCodeBlocksChange = settingsViewModel::setTtsReadCodeBlocks,
+            onVoiceModeEnabledChange = settingsViewModel::setVoiceModeEnabled,
+            onVoiceDelayChange = settingsViewModel::setVoiceDelay,
+            onToolRoundLimitEnabledChange = settingsViewModel::setToolRoundLimitEnabled,
+            onToolRoundLimitChange = settingsViewModel::setToolRoundLimit,
+            onToolCallStrategyChange = settingsViewModel::setToolCallStrategy,
+            onToolCallConcurrentLimitChange = settingsViewModel::setToolCallConcurrentLimit,
+            onMcpAttachmentsChange = settingsViewModel::setMcpAttachments,
+            onScreenWakelockModeChange = settingsViewModel::setScreenWakelockMode,
+            onAppLanguageChange = settingsViewModel::setAppLanguage,
+        )
     }
 
     composable(AppDestination.DEVELOPER_OPTIONS.route) {

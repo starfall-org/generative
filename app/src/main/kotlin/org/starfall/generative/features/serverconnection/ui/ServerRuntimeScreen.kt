@@ -19,6 +19,7 @@ import org.starfall.generative.R
 import org.starfall.generative.database.repositories.ServerConnectionProfile
 import org.starfall.generative.features.serverconnection.logic.ServerConnections
 import org.starfall.generative.features.serverconnection.model.SshSetupStatus
+import org.starfall.generative.integrations.generativeserver.GenerativeServerTransport
 import org.starfall.generative.shared.ui.icons.Icons
 import org.starfall.generative.shared.ui.icons.SharedIcon
 import org.starfall.generative.shared.ui.lists.ItemCard
@@ -34,7 +35,7 @@ private class ConnectionEditorPage(
 )
 
 @Composable
-fun ServerConnectionsScreen(service: ServerConnections, onProviders: (String) -> Unit,
+fun ServerRuntimeScreen(service: ServerConnections, onProviders: (String) -> Unit,
     onMcp: (String) -> Unit, onBack: () -> Unit) {
     val profiles by service.runtimeProfiles.collectAsState(initial = emptyList())
     val sshSetups by service.sshSetups.collectAsState()
@@ -65,7 +66,7 @@ fun ServerConnectionsScreen(service: ServerConnections, onProviders: (String) ->
     }
     ScreenDestination(page = editorPage, onClosed = closeEditor) { page ->
         if (page == null) return@ScreenDestination
-        ServerConnectionEditor(page.profile, sshMachines, busy, page.repairing, onBack = closeEditor,
+        ServerRuntimeEditor(page.profile, sshMachines, busy, page.repairing, onBack = closeEditor,
             onSave = { draft ->
                 val failure = if (draft.transport == "opencode") R.string.server_connection_opencode_failed
                     else R.string.server_connection_failed
@@ -127,7 +128,10 @@ fun ServerConnectionsScreen(service: ServerConnections, onProviders: (String) ->
                             }
                         },
                             icon = { SharedIcon(Icons.Outlined.Computer, null) }, content = {
-                                Column { Text(profile.name); Text("${profile.transport.uppercase()} · ${profile.endpoint}", style = MaterialTheme.typography.bodySmall)
+                                val protocol = profile.dataTransport?.label ?: profile.transport.uppercase()
+                                val endpoint = profile.tcpEndpoint.takeIf { profile.dataTransport == GenerativeServerTransport.TCP }
+                                    ?: profile.endpoint
+                                Column { Text(profile.name); Text("$protocol · $endpoint", style = MaterialTheme.typography.bodySmall)
                                     if (setupMessage != null) Text(stringResource(setupMessage), style = MaterialTheme.typography.bodySmall)
                                 }
                             }, actions = {

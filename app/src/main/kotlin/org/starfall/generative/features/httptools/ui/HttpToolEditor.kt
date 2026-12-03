@@ -3,14 +3,11 @@ package org.starfall.generative.features.httptools.ui
 import org.starfall.generative.shared.ui.layout.fadingVerticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -25,13 +22,11 @@ import org.starfall.generative.shared.model.HttpToolBodyFormat
 import org.starfall.generative.features.httptools.logic.httpEditorJson
 import org.starfall.generative.shared.ui.icons.Icons
 import org.starfall.generative.shared.ui.icons.SharedIcon
+import org.starfall.generative.shared.ui.inputs.LiteralKeyboardOptions
 import org.starfall.generative.shared.ui.inputs.OutlinedTextField
 import org.starfall.generative.shared.ui.inputs.SelectionDropdown
 import org.starfall.generative.shared.ui.screens.EditorScreenTemplate
 import org.starfall.generative.shared.ui.layout.SettingsCard
-
-private val literalOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None,
-    autoCorrectEnabled = false, keyboardType = KeyboardType.Password)
 
 @Composable
 fun HttpToolEditor(tool: CustomHttpTool, onSave: suspend (CustomHttpTool) -> Unit, onBack: () -> Unit) {
@@ -119,6 +114,6 @@ internal fun HttpLiteralField(
 ) {
     OutlinedTextField(value = value, onValueChange = onChange, modifier = Modifier.fillMaxWidth(),
         label = { Text(label) }, placeholder = if (placeholder == null) null else { { Text(placeholder) } },
-        keyboardOptions = literalOptions, singleLine = singleLine,
+        keyboardOptions = LiteralKeyboardOptions, singleLine = singleLine,
         minLines = if (singleLine) 1 else 3)
 }

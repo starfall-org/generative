@@ -18,7 +18,7 @@ import org.starfall.generative.shared.model.language.DiscoveredModel
 import org.starfall.generative.shared.model.provider.ModelProvider
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [28], qualifiers = "w400dp-h800dp-xhdpi", application = LibraryTestApplication::class)
+@Config(sdk = [28], qualifiers = "w320dp-h800dp-xhdpi", application = LibraryTestApplication::class)
 class ModelCatalogDialogUiTest {
     @get:Rule val compose = createComposeRule()
     private val provider = ModelProvider("p", "Primary", ModelApiType.OPENAI, baseUrl = "")

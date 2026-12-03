@@ -38,6 +38,36 @@ import org.starfall.generative.features.home.chat.logic.tool.ToolChatViewModel
 class ToolChatIntegrationTest {
     private val context: Context get() = ApplicationProvider.getApplicationContext()
 
+    @Test(timeout = 60000) fun failedQueuedAttachmentPreparationDoesNotConsumeTheMessage() = runBlocking {
+        val root = Files.createTempDirectory("queued-attachment-").toFile()
+        try {
+            MockWebServer().use { server ->
+                server.enqueue(MockResponse().setBody("""{"choices":[{"message":{"role":"assistant","tool_calls":[{"id":"call","type":"function","function":{"name":"search_tools","arguments":"{}"}}]}}]}"""))
+                server.enqueue(MockResponse().setBody("""{"choices":[{"message":{"content":"Unexpected follow-up"}}]}"""))
+                val provider = ModelProvider("p", "Chat", ModelApiType.OPENAI,
+                    baseUrl = server.url("/v1").toString(), config = ProviderConfiguration(supportStream = false))
+                val queued = StoredMessage("queued", ChatRole.USER, listOf(MessageVersion(
+                    "Keep this text", files = listOf(root.resolve("removed.png").absolutePath)
+                )), isQueued = true)
+                var consumed = false
+                val http = ToolHttp(ToolFiles(root))
+                val failure = runCatching {
+                    ToolChatViewModel(http, McpService(http), AiService(context)).generate(
+                        provider, "chat", listOf(StoredMessage("user", ChatRole.USER, listOf(MessageVersion("Search")))),
+                        "", emptyList(), listOf(provider), { ToolSettings(searchToolsEnabled = true) },
+                        pendingMessage = { queued },
+                        consumePendingMessage = { consumed = true; true }
+                    ).toList()
+                }.exceptionOrNull()
+                assertNotNull(failure)
+                assertFalse(consumed)
+                assertEquals(1, server.requestCount)
+            }
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
     @Test(timeout = 60000) fun manyToolCallsAreExecutedInOrderWithAndWithoutStreaming() = runBlocking {
         for (streaming in listOf(false, true)) {
             val server = MockWebServer()
@@ -209,7 +239,8 @@ class ToolChatIntegrationTest {
                 val http = ToolHttp(ToolFiles(root))
                 val settings = ToolSettings(
                     webSearchProviderId = if (pinned) mcp.id else null,
-                    webSearchEnabled = pinned
+                    webSearchEnabled = pinned,
+                    sendFileEnabled = false
                 )
                 val events = ToolChatViewModel(http, McpService(http), AiService(context)).generate(
                     provider, "chat", listOf(StoredMessage("u", ChatRole.USER, listOf(MessageVersion("Search")))),
@@ -381,13 +412,16 @@ class ToolChatIntegrationTest {
             ).generate(provider, "chat",
                 listOf(StoredMessage("u", ChatRole.USER, listOf(MessageVersion("Please review this patch", selectedSkillName = "review")))),
                 "", emptyList(), listOf(provider), { ToolSettings() }).toList()
+            fun toolNames(request: String) = Json.parseToJsonElement(request).jsonObject.getValue("tools").jsonArray.map {
+                it.jsonObject.getValue("function").jsonObject.text("name")
+            }.toSet()
             assertEquals(3, requests.size)
             assertTrue(requests[0].contains("Review patches"))
             assertFalse(requests[0].contains("Use references/checks.md"))
-            assertTrue(requests[0].contains("activate_skill"))
-            assertFalse(requests[0].contains("agent_skills_search"))
-            assertFalse(requests[0].contains("read_skill_resource"))
-            assertTrue(requests[1].contains("read_skill_resource"))
+            assertTrue("activate_skill" in toolNames(requests[0]))
+            assertFalse("agent_skills_search" in toolNames(requests[0]))
+            assertFalse("read_skill_resource" in toolNames(requests[0]))
+            assertTrue("read_skill_resource" in toolNames(requests[1]))
             assertTrue(requests[1].contains("Use references/checks.md"))
             assertTrue(requests[2].contains("Check tests and boundary cases"))
             assertTrue(events.filterIsInstance<GenerationEvent.Text>().any { it.text.contains("Review complete") })

@@ -154,6 +154,33 @@ class RemoteWorkspaceTest {
         ready(); assertEquals("b-chat", workspace.state.value.items.single().id)
         workspace.disable(); assertFalse(workspace.state.value.enabled); assertNull(workspace.state.value.conversation)
     }
+
+    @Test fun voiceRuntimeTracksTheBoundProfileAndConversationSelection() = runBlocking {
+        val wire = Wire("remote")
+        val workspace = RemoteWorkspace(
+            { GenerativeServerSessions(GenerativeServerClient(wire, PairedIdentity("device", "secret", "server"))) },
+            this,
+        )
+        assertNull(workspace.voiceRuntime("server", 1, speaking = false))
+        workspace.enable("server")
+        withTimeout(5_000) { workspace.state.first { !it.busy } }
+        assertNull(workspace.voiceRuntime("other-server", 1, speaking = false))
+        val initial = requireNotNull(workspace.voiceRuntime("server", 1, speaking = false))
+        assertTrue(initial.ready)
+        assertNull(initial.conversationId)
+
+        workspace.select("remote-chat")
+        assertNull(workspace.voiceRuntime("server", 1, speaking = false))
+        withTimeout(5_000) { workspace.state.first { it.loadingConversationId == null } }
+        val selected = requireNotNull(workspace.voiceRuntime("server", 1, speaking = true))
+        assertTrue(selected.ready)
+        assertTrue(selected.speaking)
+        assertEquals("remote-chat", selected.conversationId)
+        assertNotEquals(initial.selectionRevision, selected.selectionRevision)
+        assertNotEquals(selected.identity, workspace.voiceRuntime("server", 2, speaking = false)?.identity)
+        workspace.disable()
+    }
+
     @Test fun newCliChatIsVisibleBeforeCompletionAndSurvivesAStaleSessionList() = runBlocking {
         val wire = Wire("remote").apply { holdRunEvents = true; typedOutput = true }
         val workspace = RemoteWorkspace(
@@ -170,6 +197,9 @@ class RemoteWorkspaceTest {
         val running = withTimeout(5_000) {
             workspace.state.first { it.running && it.conversation?.messages?.lastOrNull()?.content == "Answer" }
         }
+        val voiceWhileRunning = requireNotNull(workspace.voiceRuntime("server", 1, speaking = false))
+        assertTrue(voiceWhileRunning.busy)
+        assertFalse(voiceWhileRunning.ready)
         val live = requireNotNull(running.conversation).messages.single().activeVersion
         assertEquals("Thinking", live.reasoningContent)
         assertEquals("found", live.toolActivity.single().response.textBlocking())
@@ -178,6 +208,9 @@ class RemoteWorkspaceTest {
         assertTrue(completed.items.any { it.id == id })
         assertFalse(completed.error)
         assertEquals(live, completed.conversation?.messages?.single()?.activeVersion)
+        val voiceAfterCompletion = requireNotNull(workspace.voiceRuntime("server", 1, speaking = false))
+        assertTrue(voiceAfterCompletion.ready)
+        assertEquals("Answer", voiceAfterCompletion.reply?.text)
         workspace.disable()
     }
 

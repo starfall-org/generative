@@ -6,6 +6,9 @@ import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.Assert.*
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import org.starfall.generative.shared.model.McpInfo
 import org.starfall.generative.shared.model.isContentApiPreset
 import org.starfall.generative.features.home.chat.logic.tool.resolveContentApiMedia
@@ -16,6 +19,8 @@ import org.starfall.generative.shared.helpers.networking.*
 import org.starfall.generative.database.preferences.*
 import java.nio.file.Files
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [28])
 class ContentApiMediaTest {
     private fun payload(url: String) = obj(
         "success" to JsonPrimitive(true), "platform" to str("douyin"),

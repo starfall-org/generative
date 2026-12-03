@@ -123,8 +123,8 @@ internal fun RetainedNavGraphBuilder.remoteMachineScreens(
 ) {
     val remoteMachineState by machinesState
     var remoteMachinePage by machinePage
-    composable(AppDestination.SERVER_CONNECTIONS.route) {
-        org.starfall.generative.features.serverconnection.ui.ServerConnectionsScreen(serverConnections,
+    composable(AppDestination.SERVER_RUNTIME.route) {
+        org.starfall.generative.features.serverconnection.ui.ServerRuntimeScreen(serverConnections,
             onProviders = { navController.navigate("server_inventory/${Uri.encode(it)}/providers") },
             onMcp = { navController.navigate("server_inventory/${Uri.encode(it)}/mcp") },
             onBack = { navController.popBackStack() })

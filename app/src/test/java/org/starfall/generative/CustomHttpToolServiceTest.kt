@@ -6,6 +6,9 @@ import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.Assert.*
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import org.starfall.generative.integrations.httptools.*
 import org.starfall.generative.shared.helpers.networking.ToolHttp
 import org.starfall.generative.shared.model.CustomHttpTool
@@ -13,6 +16,8 @@ import org.starfall.generative.shared.model.HttpToolResponseMode
 import org.starfall.generative.shared.model.HttpToolBodyFormat
 import kotlinx.serialization.encodeToString
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [28])
 class CustomHttpToolServiceTest {
     private fun obj(text: String) = Json.parseToJsonElement(text).jsonObject
     private val schema = obj("""{"type":"object","properties":{"q":{"type":"string"},"count":{"type":"integer","default":3},"flags":{"type":"array"}},"required":["q"]}""")

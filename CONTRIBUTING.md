@@ -21,7 +21,6 @@ Keep changes focused on the issue being addressed. Explain visible behavior chan
 - Do not add tracking, hidden data collection, credential exfiltration, or other behavior that violates user privacy or security.
 - Do not silently remove existing functionality, change data formats, or introduce destructive database changes without a clear reason, compatibility handling, and appropriate migration where needed.
 - Do not add unrelated dependencies, generated build outputs, IDE state, or local-only files to a change.
-- Do not modify `legacyApp/` merely to implement a feature in the current app. The active implementation is in `app/`; touch `legacyApp/` only when the task explicitly concerns that legacy variant or a change demonstrably needs to keep it compatible.
 - Do not reorganize unrelated code or rewrite whole files when a small, targeted change is sufficient.
 
 All contributions must comply with the repository [LICENSE](LICENSE). By submitting code for inclusion, you represent that you have the right to submit it and agree that an accepted, merged code contribution is licensed under the repository license. Under license v1.1, commercial-use permission is limited to an **Active Contributor**: at least one qualifying code contribution must have been accepted and merged in the previous 12 months. The 12-month period resets with each new qualifying code contribution; documentation-only, issue, review, sponsorship, discussion, and other non-code activity does not renew it. When the period expires, commercial use must stop unless a separate written commercial license permits it. See [LICENSE](LICENSE) for the complete terms.
@@ -39,9 +38,8 @@ Useful commands:
 # Run unit tests and lint for the current app
 ./gradlew :app:testDebugUnitTest :app:lintDebug
 
-# Check package and extension boundaries
-python3 scripts/check_architecture.py
-python3 scripts/check_extensions.py
+# Check architecture, extensions, offline script tests and tracked-diff whitespace
+python3 scripts/check_maintenance.py
 
 # Run instrumented tests (requires a connected device or emulator)
 ./gradlew :app:connectedDebugAndroidTest
@@ -49,7 +47,7 @@ python3 scripts/check_extensions.py
 
 ## Code organization and architecture
 
-See [Architecture](app/architecture.md) for the project structure and UI conventions. The public `docs/` folder contains the user-facing website.
+See [Architecture](app/architecture.md) for the project structure and UI conventions, and [Maintenance entry points](app/maintenance.md) for source ownership and relevant tests. The public `docs/` folder contains the user-facing website.
 
 The current implementation is under `app/src/main/kotlin/org/starfall/generative/`. Place changes according to responsibility and who uses the code:
 

@@ -3,6 +3,7 @@
 package org.starfall.generative.features.machines.details.ui
 
 import org.starfall.generative.shared.ui.layout.fadingVerticalScroll
+import org.starfall.generative.shared.ui.inputs.LiteralKeyboardOptions
 import org.starfall.generative.shared.ui.inputs.SelectionDropdown
 import org.starfall.generative.shared.ui.menus.DropdownMenu
 import org.starfall.generative.shared.ui.menus.DropdownMenuItem
@@ -65,7 +66,6 @@ import org.starfall.generative.features.machines.shared.ui.RemoteMachinesTopBar
 import org.starfall.generative.features.machines.shared.ui.RemoteSection
 import org.starfall.generative.features.machines.shared.ui.RemoteTextField
 import org.starfall.generative.features.machines.shared.ui.RemoteToggle
-import org.starfall.generative.features.machines.shared.ui.remoteLiteralKeyboardOptions
 import org.starfall.generative.integrations.remote.GCloudIdentityAuthorization
 import org.starfall.generative.integrations.remote.GCloudIdentityOAuth
 import org.starfall.generative.integrations.remote.normalizeOpenSshUserCertificate
@@ -271,17 +271,17 @@ internal fun MachineDetailsScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         RemoteTextField(
                             host, { host = it }, stringResource(R.string.remote_server_host), Modifier.weight(1f),
-                            keyboardOptions = remoteLiteralKeyboardOptions()
+                            keyboardOptions = LiteralKeyboardOptions
                         )
                         RemoteTextField(
                             port, { if (it.all(Char::isDigit)) port = it }, stringResource(R.string.remote_server_port), Modifier.width(100.dp),
-                            keyboardOptions = remoteLiteralKeyboardOptions(KeyboardType.Number)
+                            keyboardOptions = LiteralKeyboardOptions.copy(keyboardType = KeyboardType.Number)
                         )
                     }
                 } else {
-                    RemoteTextField(environment, { environment = it }, stringResource(R.string.remote_server_environment), keyboardOptions = remoteLiteralKeyboardOptions())
+                    RemoteTextField(environment, { environment = it }, stringResource(R.string.remote_server_environment), keyboardOptions = LiteralKeyboardOptions)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        RemoteTextField(host, {}, stringResource(R.string.remote_server_ip), Modifier.weight(1f), readOnly = true, keyboardOptions = remoteLiteralKeyboardOptions())
+                        RemoteTextField(host, {}, stringResource(R.string.remote_server_ip), Modifier.weight(1f), readOnly = true, keyboardOptions = LiteralKeyboardOptions)
                         OutlinedButton(enabled = !loadingIp, onClick = {
                             loadingIp = true
                             scope.launch {
@@ -316,13 +316,13 @@ internal fun MachineDetailsScreen(
                     RemoteTextField(
                         username, {}, stringResource(R.string.remote_server_username),
                         readOnly = true,
-                        keyboardOptions = remoteLiteralKeyboardOptions(),
+                        keyboardOptions = LiteralKeyboardOptions,
                         trailingIcon = if (fetchingUsername) {
                             { LoadingIndicator(Modifier.size(18.dp)) }
                         } else null
                     )
                 } else {
-                    RemoteTextField(username, { username = it }, stringResource(R.string.remote_server_username), keyboardOptions = remoteLiteralKeyboardOptions())
+                    RemoteTextField(username, { username = it }, stringResource(R.string.remote_server_username), keyboardOptions = LiteralKeyboardOptions)
                 }
                 SelectionDropdown(
                     label = stringResource(R.string.remote_server_authentication),
@@ -339,7 +339,8 @@ internal fun MachineDetailsScreen(
                         onValueChange = { password = it },
                         label = stringResource(R.string.remote_server_password),
                         visual = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
-                        keyboardOptions = remoteLiteralKeyboardOptions(),
+                        keyboardOptions = LiteralKeyboardOptions,
+                        privateImeInput = true,
                         trailingIcon = {
                             IconButton(onClick = { showPassword = !showPassword }) {
                                 SharedIcon(
@@ -361,7 +362,7 @@ internal fun MachineDetailsScreen(
                         identityFile,
                         { identityFile = it },
                         stringResource(R.string.remote_server_identity_file),
-                        keyboardOptions = remoteLiteralKeyboardOptions()
+                        keyboardOptions = LiteralKeyboardOptions
                     )
                     var keyMenu by remember { mutableStateOf(false) }
                     Box {
@@ -408,7 +409,8 @@ internal fun MachineDetailsScreen(
                     RemoteTextField(
                         passphrase, { passphrase = it }, stringResource(R.string.remote_server_key_passphrase),
                         visual = PasswordVisualTransformation(),
-                        keyboardOptions = remoteLiteralKeyboardOptions()
+                        keyboardOptions = LiteralKeyboardOptions,
+                        privateImeInput = true
                     )
                 }
                 RemoteListRow(
@@ -443,18 +445,18 @@ internal fun MachineDetailsScreen(
                     value = sftpDirectory,
                     onValueChange = { sftpDirectory = it },
                     label = stringResource(R.string.remote_server_sftp_directory),
-                    keyboardOptions = remoteLiteralKeyboardOptions()
+                    keyboardOptions = LiteralKeyboardOptions
                 )
             }
             RemoteSection(stringResource(R.string.remote_server_ssh_options)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     RemoteTextField(
                         timeout, { if (it.all(Char::isDigit)) timeout = it }, stringResource(R.string.remote_server_timeout), Modifier.weight(1f),
-                        keyboardOptions = remoteLiteralKeyboardOptions(KeyboardType.Number)
+                        keyboardOptions = LiteralKeyboardOptions.copy(keyboardType = KeyboardType.Number)
                     )
                     RemoteTextField(
                         keepAlive, { if (it.all(Char::isDigit)) keepAlive = it }, stringResource(R.string.remote_server_keep_alive), Modifier.weight(1f),
-                        keyboardOptions = remoteLiteralKeyboardOptions(KeyboardType.Number)
+                        keyboardOptions = LiteralKeyboardOptions.copy(keyboardType = KeyboardType.Number)
                     )
                 }
                 RemoteToggle(stringResource(R.string.remote_server_strict_host_key), strictHostKey) { strictHostKey = it }

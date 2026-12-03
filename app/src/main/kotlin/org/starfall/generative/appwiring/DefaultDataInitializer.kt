@@ -14,7 +14,6 @@ import org.starfall.generative.shared.model.SpeechService
 import org.starfall.generative.shared.model.api.ModelApiType
 import org.starfall.generative.shared.model.isContentApiName
 import org.starfall.generative.shared.model.isContentApiPreset
-import org.starfall.generative.shared.model.resolvedUrl
 import org.starfall.generative.database.repositories.McpRepository
 import org.starfall.generative.database.repositories.ModelRepository
 import org.starfall.generative.database.repositories.SpeechRepository
@@ -85,7 +84,7 @@ class DefaultDataInitializer(
 
     private suspend fun preloadContentApiTools() {
         val contentApi = mcpRepo.allServers.first().firstOrNull { it.isContentApiPreset() } ?: return
-        if (contentApi.cachedTools != null || contentApi.resolvedUrl(BuildConfig.CONTENT_API_MCP_URL) == null) return
+        if (contentApi.cachedTools != null || mcpRepo.resolveServer(contentApi).url == null) return
 
         try {
             mcpRepo.saveCachedTools(contentApi.id, mcpRepo.discoverTools(contentApi))

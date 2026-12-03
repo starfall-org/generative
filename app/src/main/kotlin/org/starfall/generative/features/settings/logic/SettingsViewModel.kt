@@ -87,11 +87,22 @@ class SettingsViewModel(
     fun setModelPickerCollapsedProviders(value: Set<String>) {
         viewModelScope.launch(LocalWriteErrors.handler) { repository.setModelPickerCollapsedProviders(value) }
     }
+    fun setVoiceModeEnabled(enabled: Boolean) {
+        viewModelScope.launch(LocalWriteErrors.handler) { repository.setVoiceModeEnabled(enabled) }
+    }
+
+    fun setVoiceDelay(seconds: Float) {
+        viewModelScope.launch(LocalWriteErrors.handler) { repository.setVoiceAutoSendDelay(seconds) }
+    }
+
     fun setEnableVibration(value: Boolean) {
         viewModelScope.launch(LocalWriteErrors.handler) { repository.setEnableVibration(value) }
     }
     fun setHideStatusBar(value: Boolean) {
         viewModelScope.launch(LocalWriteErrors.handler) { repository.setHideStatusBar(value) }
+    }
+    fun setHideNavigationBar(value: Boolean) {
+        viewModelScope.launch(LocalWriteErrors.handler) { repository.setHideNavigationBar(value) }
     }
     fun setDebugMode(value: Boolean) {
         viewModelScope.launch(LocalWriteErrors.handler) { repository.setDebugMode(value) }

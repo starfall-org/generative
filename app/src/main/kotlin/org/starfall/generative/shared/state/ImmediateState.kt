@@ -83,18 +83,23 @@ internal class ImmediateState<T : Any> private constructor(
                         write.persist()
                         // Room never re-reads on persistence completion. DataStore still
                         // reads the authoritative preference value after its edit.
-                        updates?.first()
+                        val stored = updates?.first()
+                        synchronized(guard) {
+                            // Publish before releasing the disk lock so a newer DataStore
+                            // emission cannot be overwritten by this write's older readback.
+                            committed = stored ?: write.transform(checkNotNull(committed))
+                            pending.remove(write)
+                            publish()
+                        }
                     }
-                }
-                synchronized(guard) {
-                    if (result.isSuccess) committed = result.getOrNull()
-                        ?: write.transform(checkNotNull(committed))
-                    pending.remove(write)
-                    publish()
                 }
                 result.fold(
                     onSuccess = { write.result.complete(Unit) },
                     onFailure = {
+                        synchronized(guard) {
+                            pending.remove(write)
+                            publish()
+                        }
                         write.result.completeExceptionally(it)
                         if (write.reportFailure) LocalWriteErrors.report()
                     }

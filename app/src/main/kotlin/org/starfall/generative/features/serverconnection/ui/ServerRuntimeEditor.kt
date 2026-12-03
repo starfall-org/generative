@@ -1,6 +1,7 @@
 package org.starfall.generative.features.serverconnection.ui
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
@@ -29,10 +31,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
@@ -44,11 +45,15 @@ import org.starfall.generative.database.repositories.ServerConnectionProfile
 import org.starfall.generative.features.serverconnection.logic.needsServerCredentials
 import org.starfall.generative.features.serverconnection.model.ServerConnectionDraft
 import org.starfall.generative.integrations.generativeserver.GenerativeServerInvitation
+import org.starfall.generative.integrations.generativeserver.GenerativeServerTransport
+import org.starfall.generative.integrations.generativeserver.validateGenerativeServerTcpEndpoint
 import org.starfall.generative.shared.model.RemoteMachine
 import org.starfall.generative.shared.ui.ErrorContainer
 import org.starfall.generative.shared.ui.icons.Icons
 import org.starfall.generative.shared.ui.icons.SharedIcon
+import org.starfall.generative.shared.ui.inputs.LiteralKeyboardOptions
 import org.starfall.generative.shared.ui.inputs.OutlinedTextField
+import org.starfall.generative.shared.ui.inputs.UrlKeyboardOptions
 import org.starfall.generative.shared.ui.inputs.SelectionDropdown
 import org.starfall.generative.shared.ui.layout.FixedAppBarTitle
 import org.starfall.generative.shared.ui.layout.SettingsCard
@@ -56,7 +61,7 @@ import org.starfall.generative.shared.ui.layout.fadingVerticalScroll
 import org.starfall.generative.shared.ui.screens.EditorScreenTemplate
 
 @Composable
-internal fun ServerConnectionEditor(
+internal fun ServerRuntimeEditor(
     profile: ServerConnectionProfile?,
     machines: List<RemoteMachine>,
     busy: Boolean,
@@ -72,6 +77,10 @@ internal fun ServerConnectionEditor(
     var transport by remember(profile?.id) { mutableStateOf(profile?.transport?.takeIf { it == "ssh" } ?: "http") }
     var allowLocalProviders by remember(profile?.id) { mutableStateOf(profile?.allowLocalProviders ?: false) }
     val selectedTransport = if (program == "opencode") "opencode" else transport
+    val transportOptions = GenerativeServerTransport.entries.filter { it.pairingProtocol == selectedTransport }
+    var dataTransport by remember(profile?.id, selectedTransport) {
+        mutableStateOf(profile?.dataTransport?.takeIf { it in transportOptions } ?: transportOptions.firstOrNull())
+    }
     // Invitations and credentials are kept in memory only.
     var invitation by remember(profile?.id) { mutableStateOf("") }
     var endpoint by remember(profile?.id) { mutableStateOf(savedOpenCode?.endpoint.orEmpty()) }
@@ -80,13 +89,22 @@ internal fun ServerConnectionEditor(
     var authUrl by remember(profile?.id) { mutableStateOf("") }
     var manualAuth by remember(profile?.id) { mutableStateOf(false) }
     var sshMachineId by remember(profile?.id) { mutableStateOf(profile?.sshMachineId.orEmpty()) }
+    var tcpEndpoint by remember(profile?.id, sshMachineId) {
+        mutableStateOf(profile?.takeIf { it.sshMachineId == sshMachineId }?.tcpEndpoint.orEmpty())
+    }
     val draft = ServerConnectionDraft(
         name, selectedTransport, invitation, sshMachineId, endpoint,
         if (manualAuth) username else savedOpenCode?.clientId ?: "opencode",
         if (manualAuth) password else "", if (manualAuth) "" else authUrl, allowLocalProviders,
+        allowLocalMcpConnectors = program == "generative" && profile?.allowLocalMcpConnectors == true,
+        dataTransport = dataTransport,
+        tcpEndpoint = tcpEndpoint.trim().takeIf { dataTransport == GenerativeServerTransport.TCP }.orEmpty(),
     )
     val needsPairing = draft.needsServerCredentials(profile, repairing)
-    val valid = name.isNotBlank() && (!needsPairing || when (selectedTransport) {
+    val validTcpEndpoint = dataTransport != GenerativeServerTransport.TCP ||
+        if (draft.tcpEndpoint.isEmpty()) needsPairing
+        else runCatching { validateGenerativeServerTcpEndpoint(draft.tcpEndpoint) }.isSuccess
+    val valid = name.isNotBlank() && validTcpEndpoint && (!needsPairing || when (selectedTransport) {
         "http" -> invitation.isNotBlank()
         "ssh" -> machines.any { it.id == sshMachineId }
         "opencode" -> if (manualAuth) endpoint.isNotBlank() && password.isNotEmpty() else authUrl.isNotBlank()
@@ -188,6 +206,14 @@ internal fun ServerConnectionEditor(
                         modifier = Modifier.fillMaxWidth(),
                         enabled = !busy,
                     )
+                    SelectionDropdown(
+                        label = stringResource(R.string.server_connection_data_transport),
+                        options = transportOptions.map { it.id to it.label },
+                        selected = dataTransport?.id.orEmpty(),
+                        onSelect = { id -> dataTransport = transportOptions.first { it.id == id } },
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !busy,
+                    )
                 }
             }
 
@@ -205,12 +231,14 @@ internal fun ServerConnectionEditor(
                         ConnectionHint(stringResource(R.string.server_connection_opencode_hint))
                         if (manualAuth) {
                             if (savedOpenCode == null) {
-                                ServerLiteralField(endpoint, { endpoint = it }, R.string.server_url, !busy)
+                                ServerLiteralField(endpoint, { endpoint = it }, R.string.server_url, !busy,
+                                    keyboardOptions = UrlKeyboardOptions)
                             }
                             ServerLiteralField(username, { username = it }, R.string.server_connection_opencode_username, !busy)
                             ServerLiteralField(password, { password = it }, R.string.server_connection_opencode_password, !busy, secret = true)
                         } else {
-                            ServerLiteralField(authUrl, { authUrl = it }, R.string.server_connection_opencode_auth_url, !busy, secret = true)
+                            ServerLiteralField(authUrl, { authUrl = it }, R.string.server_connection_opencode_auth_url, !busy,
+                                secret = true, keyboardOptions = UrlKeyboardOptions)
                         }
                         TextButton(enabled = !busy, onClick = {
                             manualAuth = !manualAuth
@@ -232,7 +260,13 @@ internal fun ServerConnectionEditor(
                         )
                         ConnectionHint(stringResource(if (machines.isEmpty()) R.string.server_connection_no_ssh_machine
                             else R.string.server_connection_ssh_hint))
-                        if (profile?.transport == "ssh" && profile.isPaired && machines.isNotEmpty()) {
+                        if (dataTransport == GenerativeServerTransport.TCP) {
+                            ServerLiteralField(tcpEndpoint, { tcpEndpoint = it }, R.string.server_connection_tcp_endpoint,
+                                !busy, keyboardOptions = UrlKeyboardOptions)
+                            if (needsPairing) ConnectionHint(stringResource(R.string.server_connection_tcp_endpoint_hint))
+                        }
+                        if (profile?.transport == "ssh" && profile.isPaired && machines.isNotEmpty() &&
+                            dataTransport != GenerativeServerTransport.TCP) {
                             ConnectionHint(stringResource(if (repairing) R.string.server_connection_ssh_repair_hint
                                 else R.string.server_connection_ssh_rename_hint))
                         }
@@ -240,26 +274,56 @@ internal fun ServerConnectionEditor(
                 }
             }
 
-            if (program == "generative" || showCatalog) {
+            if (program == "generative") {
+                SettingsCard {
+                    ConnectionSectionHeading(R.string.server_connection_local_resources)
+                    LocalResourceCheckbox(
+                        label = R.string.server_connection_use_local_providers,
+                        checked = allowLocalProviders,
+                        enabled = !busy,
+                        onCheckedChange = { allowLocalProviders = it },
+                    )
+                    ConnectionHint(stringResource(R.string.server_connection_local_resources_hint))
+                    HorizontalDivider()
+                    LocalResourceCheckbox(
+                        label = R.string.server_connection_use_local_mcp,
+                        checked = draft.allowLocalMcpConnectors,
+                        enabled = false,
+                        onCheckedChange = {},
+                    )
+                    ConnectionHint(stringResource(R.string.server_connection_local_mcp_unavailable))
+                }
+            }
+            if (showCatalog) {
                 SettingsCard {
                     ConnectionSectionHeading(R.string.server_connection_resources_section)
-                    if (program == "generative") {
-                        SelectionDropdown(
-                            label = stringResource(R.string.server_connection_provider_source),
-                            options = listOf(
-                                false to stringResource(R.string.server_connection_providers_server),
-                                true to stringResource(R.string.server_connection_providers_both),
-                            ),
-                            selected = allowLocalProviders,
-                            onSelect = { allowLocalProviders = it },
-                            modifier = Modifier.fillMaxWidth(),
-                            enabled = !busy,
-                        )
-                    }
-                    if (showCatalog) catalogContent()
+                    catalogContent()
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun LocalResourceCheckbox(
+    @StringRes label: Int,
+    checked: Boolean,
+    enabled: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().toggleable(
+            value = checked, enabled = enabled, role = Role.Checkbox, onValueChange = onCheckedChange,
+        ).padding(vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Checkbox(checked = checked, onCheckedChange = null, enabled = enabled)
+        Text(
+            stringResource(label),
+            style = MaterialTheme.typography.bodyLarge,
+            color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -333,6 +397,7 @@ private fun ServerLiteralField(
     isError: Boolean = false,
     supportingText: (@Composable () -> Unit)? = null,
     trailingIcon: (@Composable () -> Unit)? = null,
+    keyboardOptions: KeyboardOptions = LiteralKeyboardOptions,
 ) {
     OutlinedTextField(
         value = value,
@@ -341,11 +406,8 @@ private fun ServerLiteralField(
         enabled = enabled,
         label = { Text(stringResource(label)) },
         singleLine = true,
-        keyboardOptions = KeyboardOptions(
-            capitalization = KeyboardCapitalization.None,
-            autoCorrectEnabled = false,
-            keyboardType = KeyboardType.Password,
-        ),
+        keyboardOptions = keyboardOptions,
+        privateImeInput = secret,
         visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
         isError = isError,
         supportingText = supportingText,

@@ -6,6 +6,9 @@ import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.Assert.*
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import org.starfall.generative.shared.model.*
 import org.starfall.generative.integrations.media.*
 import org.starfall.generative.shared.helpers.media.*
@@ -18,6 +21,8 @@ import org.starfall.generative.shared.model.auth.Authorization
 import org.starfall.generative.shared.model.api.ModelApiType
 import org.starfall.generative.shared.model.provider.ModelProvider
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [28])
 class VideoProtocolTest {
     @Test fun videoProtocolUsesTheGenericOpenAiCompatibleTransport() {
         val proxy = ModelProvider("p", "proxy", ModelApiType.OPENAI, baseUrl = "https://proxy.example/v1")

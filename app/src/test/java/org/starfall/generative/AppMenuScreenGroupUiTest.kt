@@ -108,10 +108,11 @@ class AppMenuScreenGroupUiTest {
                     onNavigateToChatOptions = { clicked += "Chat Configuration" },
                     onNavigateToProviders = { clicked += "Providers" },
                     onNavigateToSpeech = { clicked += "Speech" },
+                    onNavigateToVoice = { clicked += "Voice" },
                     onNavigateToToolsEditor = { clicked += "Tools" },
                     onNavigateToMcp = { clicked += "MCP" },
                     onNavigateToRemoteMachines = { clicked += "Remote" },
-                    onNavigateToServerConnections = { clicked += "Server" }
+                    onNavigateToServerRuntime = { clicked += "Server" }
                 )
             }
         }
@@ -121,7 +122,9 @@ class AppMenuScreenGroupUiTest {
         compose.waitForIdle()
         val first = compose.onNodeWithTag("app-menu-chat-options").fetchSemanticsNode().boundsInRoot
         val middle = compose.onNodeWithTag("app-menu-providers").fetchSemanticsNode().boundsInRoot
-        val last = compose.onNodeWithTag("app-menu-speech").fetchSemanticsNode().boundsInRoot
+        val speech = compose.onNodeWithTag("app-menu-speech").fetchSemanticsNode().boundsInRoot
+        val last = compose.onNodeWithTag("app-menu-voice").fetchSemanticsNode().boundsInRoot
+        assertTrue(last.top > speech.top)
         tapAt(Offset(first.left + 4f, first.top + 4f))
         tapAt(Offset(first.right - 4f, first.top + 4f))
         tapAt(Offset(middle.left + 1f, middle.top + 1f))
@@ -130,6 +133,7 @@ class AppMenuScreenGroupUiTest {
         assertEquals(emptyList<String>(), clicked)
         tapAt(Offset(first.left + 40f, first.top + 40f))
         tapAt(Offset(middle.left + 24f, middle.top + 24f))
+        tapAt(Offset(speech.left + 40f, speech.top + 24f))
         tapAt(Offset(last.left + 40f, last.bottom - 40f))
 
         compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Built-in tools"))
@@ -144,14 +148,14 @@ class AppMenuScreenGroupUiTest {
         compose.waitForIdle()
         val remote = compose.onNodeWithTag("app-menu-remote").fetchSemanticsNode().boundsInRoot
         tapAt(Offset(remote.left + 4f, remote.top + 4f))
-        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Runtime"))
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Server Runtime"))
         compose.waitForIdle()
         val server = compose.onNodeWithTag("app-menu-server-connection").fetchSemanticsNode().boundsInRoot
         assertTrue(server.top > remote.top)
         tapAt(Offset(server.right - 4f, server.bottom - 4f))
         tapAt(Offset(remote.left + 40f, remote.top + 40f))
         tapAt(Offset(server.left + 40f, server.top + 40f))
-        assertEquals(listOf("Chat Configuration", "Providers", "Speech", "Tools", "MCP", "Remote", "Server"), clicked)
+        assertEquals(listOf("Chat Configuration", "Providers", "Speech", "Voice", "Tools", "MCP", "Remote", "Server"), clicked)
     }
 
     @Test

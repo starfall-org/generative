@@ -24,6 +24,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import org.starfall.generative.features.appdata.model.AppDataBackup
 import org.starfall.generative.features.appdata.model.ZipAppDataBackup
+import org.starfall.generative.shared.subfeatures.media.logic.isStoredMediaPath
 
 private const val MANIFEST_ENTRY = "manifest.json"
 private const val ICON_PREFIX = "icons/"
@@ -95,8 +96,14 @@ fun writeZipBackup(
 
         addBytes(MANIFEST_ENTRY, backupJson.encodeToString(data).toByteArray(Charsets.UTF_8))
         iconFiles.forEach { (name, file) -> addFile(ICON_PREFIX + name, file) }
-        toolFiles.forEach { (name, file) -> addFile(FILE_PREFIX + name, file) }
-        uploadFiles.forEach { (name, file) -> addFile(UPLOAD_PREFIX + name, file) }
+        toolFiles.forEach { (path, file) ->
+            require(isStoredMediaPath(path)) { "Invalid stored file path: $path" }
+            addFile(FILE_PREFIX + path, file)
+        }
+        uploadFiles.forEach { (path, file) ->
+            require(isStoredMediaPath(path)) { "Invalid uploaded file path: $path" }
+            addFile(UPLOAD_PREFIX + path, file)
+        }
         identityFiles.forEach { (id, files) ->
             addFile("$IDENTITY_PREFIX$id", files.first)
             files.second?.let { addFile("$IDENTITY_PREFIX$id.pub", it) }
@@ -190,7 +197,12 @@ fun readZipBackup(input: InputStream, directory: File): ZipAppDataBackup {
     ZipInputStream(BufferedInputStream(input)).use { zip ->
         while (true) {
             val entry = zip.nextEntry ?: break
-            if (entry.isDirectory) continue
+            if (entry.isDirectory) {
+                // Directory entries need no extraction. Do not let nextEntry silently
+                // drain and decompress directory data outside the file size checks.
+                check(zip.read() == -1) { "Invalid backup entry name: ${entry.name}" }
+                continue
+            }
             val name = entry.name
             check(seen.add(name)) { "Duplicate backup entry: $name" }
             check(name == MANIFEST_ENTRY || name.startsWith(ICON_PREFIX) || name.startsWith(FILE_PREFIX) ||
@@ -207,8 +219,11 @@ fun readZipBackup(input: InputStream, directory: File): ZipAppDataBackup {
                 name.startsWith(SKILL_PREFIX) -> name.removePrefix(SKILL_PREFIX)
                 else -> name.removePrefix(IDENTITY_PREFIX)
             }
-            require(if (name.startsWith(SKILL_PREFIX)) validSkillBackupPath(relative)
-                else relative.isNotBlank() && '/' !in relative) { "Invalid backup entry name: $name" }
+            require(when {
+                name.startsWith(SKILL_PREFIX) -> validSkillBackupPath(relative)
+                name.startsWith(FILE_PREFIX) || name.startsWith(UPLOAD_PREFIX) -> isStoredMediaPath(relative)
+                else -> relative.isNotBlank() && '/' !in relative
+            }) { "Invalid backup entry name: $name" }
             // Flat transformed names can collide; use unique staged files instead.
             val destination = File(directory, "entry_${++extractionIndex}")
             var written = 0L

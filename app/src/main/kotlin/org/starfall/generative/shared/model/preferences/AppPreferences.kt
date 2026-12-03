@@ -70,8 +70,11 @@ enum class ScreenWakelockMode(val value: String) {
 }
 
 const val DEFAULT_WORD_WRAP_COLUMN = 80
+internal val WORD_WRAP_COLUMN_RANGE = 1..Int.MAX_VALUE
 const val DEFAULT_MESSAGE_FONT_SIZE = 16
+internal val MESSAGE_FONT_SIZE_RANGE = 12..24
 const val DEFAULT_CODE_BLOCK_MAX_LINES = 15
+internal val CODE_BLOCK_MAX_LINES_RANGE = 1..10_000
 const val DEFAULT_AUTO_SUMMARY_PERCENT = 99
 const val MIN_AUTO_SUMMARY_PERCENT = 50
 const val MAX_AUTO_SUMMARY_PERCENT = 100
@@ -135,6 +138,10 @@ data class AppPreferences(
     val showProvidersAsGrid: Boolean = false,
     val showMcpAsGrid: Boolean = false,
     val showSpeechAsGrid: Boolean = false,
+    val selectedVoiceServiceId: String? = null,
+    val showVoiceAsGrid: Boolean = false,
+    val voiceModeEnabled: Boolean = true,
+    val voiceAutoSendDelaySeconds: Float = DEFAULT_VOICE_AUTO_SEND_DELAY_SECONDS,
     val providersCollapsedSections: Set<String> = emptySet(),
     val modelPickerCollapsedGroups: Set<String> = emptySet(),
     val modelPickerCollapsedProviders: Set<String> = emptySet(),

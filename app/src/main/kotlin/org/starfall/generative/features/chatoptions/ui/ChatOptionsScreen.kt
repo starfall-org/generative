@@ -2,7 +2,8 @@ package org.starfall.generative.features.chatoptions.ui
 
 import org.starfall.generative.shared.ui.lists.FadingLazyColumn
 import androidx.compose.ui.platform.LocalLayoutDirection
-import org.starfall.generative.shared.ui.layout.AppSwipeTabs
+import org.starfall.generative.shared.ui.layout.AppBarTabRow
+import org.starfall.generative.shared.ui.layout.AppSwipePager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -288,6 +289,16 @@ fun ChatOptionsScreen(
                 horizontalPadding = 0.dp,
                 topPadding = 0.dp,
                 bottomPadding = 0.dp,
+                appBarContent = {
+                    AppBarTabRow(
+                        tabs = listOf(
+                            stringResource(R.string.chat_options_tab_options),
+                            stringResource(R.string.common_instructions),
+                            stringResource(R.string.chat_options_tab_skills)
+                        ),
+                        pagerState = pager
+                    )
+                },
                 primaryActions = {
                     if (pager.currentPage in 1..2) {
                         IconButton(onClick = {
@@ -314,12 +325,7 @@ fun ChatOptionsScreen(
                         end = padding.calculateEndPadding(LocalLayoutDirection.current)
                     )
                 ) {
-                    AppSwipeTabs(
-                        tabs = listOf(
-                            stringResource(R.string.chat_options_tab_options),
-                            stringResource(R.string.common_instructions),
-                            stringResource(R.string.chat_options_tab_skills)
-                        ),
+                    AppSwipePager(
                         pagerState = pager,
                         modifier = Modifier.weight(1f).fillMaxWidth(),
                         verticalAlignment = Alignment.Top

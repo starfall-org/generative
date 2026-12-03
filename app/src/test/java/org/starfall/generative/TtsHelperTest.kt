@@ -15,6 +15,7 @@ import org.robolectric.annotation.Implements
 import org.robolectric.annotation.Implementation
 import android.widget.Toast
 import org.starfall.generative.integrations.speech.TtsHelper
+import org.starfall.generative.integrations.speech.SpeechPlaybackResult
 
 @Config(sdk = [28], shadows = [TtsHelperTest.ResourceToast::class])
 @RunWith(RobolectricTestRunner::class)
@@ -54,6 +55,29 @@ class TtsHelperTest {
         assertTrue(finished)
         helper.shutdown(); idle()
     }
+    @Test fun initializationFailureReportsFailureExactlyOnce() {
+        val helper = TtsHelper(context)
+        val results = mutableListOf<SpeechPlaybackResult>()
+        helper.speakWithResult("Cannot initialize", onFinished = { results += it })
+        idle()
+        Shadows.shadowOf(ShadowTextToSpeech.getLastTextToSpeechInstance())
+            .onInitListener.onInit(TextToSpeech.ERROR)
+        idle()
+        helper.stop(); idle()
+        helper.shutdown(); idle()
+        assertEquals(listOf(SpeechPlaybackResult.FAILED), results)
+    }
+
+    @Test fun explicitStopIsNotAPlaybackFailure() {
+        val helper = TtsHelper(context)
+        val results = mutableListOf<SpeechPlaybackResult>()
+        helper.speakWithResult("Waiting for engine", onFinished = { results += it })
+        idle()
+        helper.stop(); idle()
+        helper.shutdown(); idle()
+        assertEquals(listOf(SpeechPlaybackResult.STOPPED), results)
+    }
+
     private val context: Context get() = ApplicationProvider.getApplicationContext()
     private fun idle() = Shadows.shadowOf(Looper.getMainLooper()).idle()
 

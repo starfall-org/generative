@@ -1,5 +1,6 @@
 package org.starfall.generative
 
+import androidx.activity.ComponentActivity
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.ui.geometry.Offset
@@ -11,7 +12,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.*
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import org.junit.Assert.assertEquals
@@ -31,7 +32,7 @@ import org.starfall.generative.navigation.RetainedNavHost
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], qualifiers = "w360dp-h1000dp-xhdpi")
 class ProviderFolderContainerTest {
-    @get:Rule val compose = createComposeRule()
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
     private val group = ProviderGroup("g", "Folder", sortOrder = 1)
     private val providers = listOf(
@@ -240,15 +241,14 @@ class ProviderFolderContainerTest {
     fun nextFolderOpensBeforePreviousFolderCloseAnimationFinishes() {
         val sibling = ProviderGroup("sibling", "Sibling", sortOrder = 3)
         showFolder(groups = listOf(group, sibling))
-        val siblingCenter = compose.onNodeWithTag("provider_group_sibling")
-            .fetchSemanticsNode().boundsInRoot.center
         compose.onNodeWithTag("provider_group_g").performClick()
         compose.waitForIdle()
         compose.mainClock.autoAdvance = false
-        compose.onNodeWithTag("provider_folder_header_gesture_g").performTouchInput { swipeRight() }
-        compose.mainClock.advanceTimeByFrame()
-        compose.onRoot().performTouchInput { click(siblingCenter) }
-        compose.mainClock.advanceTimeByFrame()
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(48)
+        compose.onNodeWithTag("provider_group_sibling").performClick()
+        compose.mainClock.advanceTimeBy(48)
         compose.onNodeWithTag("provider_folder_screen_sibling", useUnmergedTree = true).assertExists()
         compose.onNodeWithTag("provider_folder_screen_g", useUnmergedTree = true).assertExists()
         compose.mainClock.advanceTimeBy(500)

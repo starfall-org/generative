@@ -5,6 +5,9 @@ import kotlinx.serialization.json.*
 import okhttp3.mockwebserver.*
 import org.junit.Assert.*
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import org.starfall.generative.shared.subfeatures.media.logic.*
 import org.starfall.generative.shared.helpers.networking.*
 import org.starfall.generative.database.preferences.*
@@ -12,6 +15,8 @@ import java.nio.file.Files
 import org.starfall.generative.shared.model.auth.Authorization
 import org.starfall.generative.features.home.chat.logic.SendFileTool
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [28])
 class SendFileToolTest {
     @Test fun sendsExistingOtherFileWithoutCopyingAndRejectsMissingFiles() = runBlocking {
         val directory = Files.createTempDirectory("send-file").toFile()

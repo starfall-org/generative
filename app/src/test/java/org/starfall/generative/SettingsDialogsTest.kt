@@ -27,7 +27,7 @@ import org.starfall.generative.shared.ui.theme.GenerativeTheme
 class SettingsDialogsTest {
     @get:Rule val compose = createComposeRule()
 
-    @Test fun choiceDialogHasNoFooterAndSelectsImmediately() {
+    @Test fun choiceDialogHasCloseAndSelectsImmediately() {
         var value by mutableStateOf("one")
         compose.setContent {
             GenerativeTheme(themeMode = "LIGHT", amoledMode = false, dynamicColor = false) {
@@ -38,12 +38,13 @@ class SettingsDialogsTest {
         }
         compose.onNodeWithText("Choices").performClick()
         compose.onNodeWithTag("app-dialog-content").assertExists()
-        compose.onNodeWithTag("app-dialog-buttons").assertDoesNotExist()
+        compose.onNodeWithTag("radio-selection-close").assertExists()
         compose.onNodeWithText("Second").performClick()
         compose.runOnIdle { assertEquals("two", value) }
         compose.onNodeWithTag("app-dialog").assertDoesNotExist()
     }
 
+    @Config(qualifiers = "w320dp-h800dp-xhdpi")
     @Test fun numberDialogHasCancelAndSaveAndDoesNotCommitDraftBeforeSave() {
         var value by mutableStateOf(5)
         compose.setContent {
@@ -189,6 +190,7 @@ class SettingsDialogsTest {
         compose.runOnIdle { assertEquals(1, launcherOpens) }
     }
 
+    @Config(qualifiers = "w320dp-h800dp-xhdpi")
     @Test fun mcpLimitsDialogHasFourFieldsAndCommitsTogetherOnlyOnSave() {
         var settings by mutableStateOf(McpAttachmentSettings())
         compose.setContent {

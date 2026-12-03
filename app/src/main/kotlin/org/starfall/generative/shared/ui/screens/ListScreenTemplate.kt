@@ -1,6 +1,7 @@
 package org.starfall.generative.shared.ui.screens
 
-import org.starfall.generative.shared.ui.layout.fadingAppBarSurface
+import org.starfall.generative.shared.ui.inputs.hapticClick
+import org.starfall.generative.shared.ui.layout.AppBarSurface
 import org.starfall.generative.shared.ui.inputs.rememberClearInputFocus
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -110,6 +111,7 @@ fun ListScreenTemplate(
     loadingContent: @Composable BoxScope.() -> Unit = {},
     emptyContent: @Composable BoxScope.() -> Unit = {},
     header: (@Composable () -> Unit)? = null,
+    appBarContent: (@Composable () -> Unit)? = null,
     content: @Composable BoxScope.(PaddingValues) -> Unit
 ) {
     var searchValue by rememberSaveable(stateSaver = TextFieldValue.Saver) {
@@ -159,114 +161,116 @@ fun ListScreenTemplate(
         // Scaffold passes safe edges to content; scroll containers keep their full viewport.
         contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
         topBar = {
-            TopAppBar(
-                modifier = appBarModifier.then(fadingAppBarSurface()),
-                colors = edgeToEdgeTopAppBarColors(),
-                title = {
-                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
-                        if (selectionTitle != null) {
-                            FixedAppBarTitle(selectionTitle)
-                        } else {
-                            AnimatedVisibility(
-                                visible = !searching,
-                                enter = fadeIn(tween(180)), exit = fadeOut(tween(90))
-                            ) {
-                                if (subtitle == null) FixedAppBarTitle(title)
-                                else Column(Modifier.fillMaxWidth()) {
-                                    Text(
-                                        title,
-                                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
-                                        maxLines = 1, overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        subtitle,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1, overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                            AnimatedVisibility(
-                                visible = searching,
-                                enter = expandHorizontally(expandFrom = Alignment.End, animationSpec = tween(220)) + fadeIn(tween(160)),
-                                exit = shrinkHorizontally(shrinkTowards = Alignment.End, animationSpec = tween(180)) + fadeOut(tween(120))
-                            ) {
-                                AppBarSearchField(
-                                    value = searchValue,
-                                    onValueChange = { updated ->
-                                        searchValue = updated
-                                        if (updated.text != searchQuery.orEmpty()) onSearchQueryChange(updated.text)
-                                    },
-                                    placeholder = searchPlaceholder,
-                                    trailingIcon = {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            if (!searchQuery.isNullOrEmpty()) {
-                                                IconButton(
-                                                    onClick = { onSearchQueryChange("") },
-                                                    modifier = Modifier.testTag(searchClearButtonTag)
-                                                ) {
-                                                    SharedIcon(Icons.Default.Close, stringResource(R.string.common_clear))
-                                                }
-                                            }
-                                            if (searchCloseButtonTag != null) {
-                                                IconButton(onClick = ::closeSearch, modifier = Modifier.testTag(searchCloseButtonTag)) {
-                                                    SharedIcon(Icons.Default.Close, stringResource(R.string.common_close))
-                                                }
-                                            }
-                                            searchActions()
-                                        }
-                                    },
-                                    modifier = Modifier.fillMaxWidth().focusRequester(searchFocus)
-                                        .onFocusChanged { state ->
-                                            if (!state.isFocused && searchWasFocused && searching && !searchPopupOpen) closeSearch()
-                                            searchWasFocused = state.isFocused
-                                        }.testTag(searchTag)
-                                )
-                            }
-                        }
-                    }
-                },
-                navigationIcon = {
-                    IconButton(
-                        onClick = if (selectionTitle != null) onExitSelection else onBack,
-                        modifier = if (navigationTag == null) Modifier else Modifier.testTag(navigationTag)
-                    ) {
-                        SharedIcon(
-                            if (selectionTitle != null) Icons.Default.Close else Icons.AutoMirrored.Filled.ArrowBack,
-                            stringResource(if (selectionTitle != null) R.string.common_close else R.string.common_back)
-                        )
-                    }
-                },
-                actions = {
-                    when {
-                        selectionTitle != null -> selectionActions()
-                        !searching -> {
-                            primaryActions()
-                            if (searchQuery != null) {
-                                IconButton(
-                                    onClick = { setSearching(true) },
-                                    modifier = Modifier.testTag(searchButtonTag)
+            AppBarSurface(secondaryContent = appBarContent) {
+                TopAppBar(
+                    modifier = appBarModifier,
+                    colors = edgeToEdgeTopAppBarColors(),
+                    title = {
+                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+                            if (selectionTitle != null) {
+                                FixedAppBarTitle(selectionTitle)
+                            } else {
+                                AnimatedVisibility(
+                                    visible = !searching,
+                                    enter = fadeIn(tween(180)), exit = fadeOut(tween(90))
                                 ) {
-                                    SharedIcon(
-                                        Icons.Default.Search,
-                                        searchPlaceholder,
-                                        tint = if (searchQuery.isNotBlank()) MaterialTheme.colorScheme.primary
-                                        else MaterialTheme.colorScheme.onSurfaceVariant
+                                    if (subtitle == null) FixedAppBarTitle(title)
+                                    else Column(Modifier.fillMaxWidth()) {
+                                        Text(
+                                            title,
+                                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+                                            maxLines = 1, overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            subtitle,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1, overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                                AnimatedVisibility(
+                                    visible = searching,
+                                    enter = expandHorizontally(expandFrom = Alignment.End, animationSpec = tween(220)) + fadeIn(tween(160)),
+                                    exit = shrinkHorizontally(shrinkTowards = Alignment.End, animationSpec = tween(180)) + fadeOut(tween(120))
+                                ) {
+                                    AppBarSearchField(
+                                        value = searchValue,
+                                        onValueChange = { updated ->
+                                            searchValue = updated
+                                            if (updated.text != searchQuery.orEmpty()) onSearchQueryChange(updated.text)
+                                        },
+                                        placeholder = searchPlaceholder,
+                                        trailingIcon = {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                if (!searchQuery.isNullOrEmpty()) {
+                                                    IconButton(
+                                                        onClick = hapticClick { onSearchQueryChange("") },
+                                                        modifier = Modifier.testTag(searchClearButtonTag)
+                                                    ) {
+                                                        SharedIcon(Icons.Default.Close, stringResource(R.string.common_clear))
+                                                    }
+                                                }
+                                                if (searchCloseButtonTag != null) {
+                                                    IconButton(onClick = hapticClick(::closeSearch), modifier = Modifier.testTag(searchCloseButtonTag)) {
+                                                        SharedIcon(Icons.Default.Close, stringResource(R.string.common_close))
+                                                    }
+                                                }
+                                                searchActions()
+                                            }
+                                        },
+                                        modifier = Modifier.fillMaxWidth().focusRequester(searchFocus)
+                                            .onFocusChanged { state ->
+                                                if (!state.isFocused && searchWasFocused && searching && !searchPopupOpen) closeSearch()
+                                                searchWasFocused = state.isFocused
+                                            }.testTag(searchTag)
                                     )
                                 }
                             }
-                            if (isGrid != null) {
-                                ListViewToggle(
-                                    isGrid = isGrid,
-                                    onToggle = { onGridChange(!isGrid) },
-                                    modifier = Modifier.testTag(viewToggleTag)
-                                )
+                        }
+                    },
+                    navigationIcon = {
+                        IconButton(
+                            onClick = hapticClick(if (selectionTitle != null) onExitSelection else onBack),
+                            modifier = if (navigationTag == null) Modifier else Modifier.testTag(navigationTag)
+                        ) {
+                            SharedIcon(
+                                if (selectionTitle != null) Icons.Default.Close else Icons.AutoMirrored.Filled.ArrowBack,
+                                stringResource(if (selectionTitle != null) R.string.common_close else R.string.common_back)
+                            )
+                        }
+                    },
+                    actions = {
+                        when {
+                            selectionTitle != null -> selectionActions()
+                            !searching -> {
+                                primaryActions()
+                                if (searchQuery != null) {
+                                    IconButton(
+                                        onClick = hapticClick { setSearching(true) },
+                                        modifier = Modifier.testTag(searchButtonTag)
+                                    ) {
+                                        SharedIcon(
+                                            Icons.Default.Search,
+                                            searchPlaceholder,
+                                            tint = if (searchQuery.isNotBlank()) MaterialTheme.colorScheme.primary
+                                            else MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                                if (isGrid != null) {
+                                    ListViewToggle(
+                                        isGrid = isGrid,
+                                        onToggle = { onGridChange(!isGrid) },
+                                        modifier = Modifier.testTag(viewToggleTag)
+                                    )
+                                }
+                                trailingActions()
                             }
-                            trailingActions()
                         }
                     }
-                }
-            )
+                )
+            }
         }
     ) { scaffoldPadding ->
         val padding = scrollableScaffoldPadding(

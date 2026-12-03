@@ -21,7 +21,7 @@ import org.starfall.generative.shared.model.ConversationListItem
 import org.starfall.generative.shared.ui.theme.GenerativeTheme
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [28], qualifiers = "w420dp-h900dp-xhdpi", application = LibraryTestApplication::class)
+@Config(sdk = [28], qualifiers = "w320dp-h900dp-xhdpi", application = LibraryTestApplication::class)
 class RenameConversationDialogTest {
     @get:Rule val compose = createComposeRule()
 

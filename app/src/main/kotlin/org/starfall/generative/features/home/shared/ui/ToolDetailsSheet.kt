@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -420,5 +421,15 @@ private fun looksLikeJson(value: String): Boolean {
         val last = value.lastOrNull { !it.isWhitespace() }
         return (first == '{' && last == '}') || (first == '[' && last == ']')
     }
-    return runCatching { Json.parseToJsonElement(value) }.isSuccess
+    return runCatching { Json.parseToJsonElement(value).hasValidJsonLiterals() }.getOrDefault(false)
+}
+
+private val jsonNumber = Regex("-?(?:0|[1-9][0-9]*)(?:\\.[0-9]+)?(?:[eE][+-]?[0-9]+)?")
+
+/** The tree parser also returns unquoted literal text as a non-string primitive. */
+private fun JsonElement.hasValidJsonLiterals(): Boolean = when (this) {
+    is JsonObject -> values.all { it.hasValidJsonLiterals() }
+    is JsonArray -> all { it.hasValidJsonLiterals() }
+    is JsonPrimitive -> isString || content == "null" || content == "true" ||
+        content == "false" || jsonNumber.matches(content)
 }

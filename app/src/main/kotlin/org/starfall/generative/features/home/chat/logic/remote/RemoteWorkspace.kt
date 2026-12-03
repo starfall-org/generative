@@ -16,8 +16,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
@@ -26,12 +24,15 @@ import kotlinx.serialization.json.long
 import org.starfall.generative.features.home.chat.model.RemoteActionFailure
 import org.starfall.generative.features.home.chat.model.RemoteConnectionFailure
 import org.starfall.generative.features.home.chat.model.RemoteWorkspaceState
+import org.starfall.generative.features.home.chat.model.VoiceChatReply
+import org.starfall.generative.features.home.chat.model.VoiceChatRuntime
 import org.starfall.generative.features.home.shared.model.WorkspaceDirectory
 import org.starfall.generative.features.home.shared.model.WorkspaceDirectoryListing
 import org.starfall.generative.integrations.opencode.OpenCodeApi
 import org.starfall.generative.integrations.generativeserver.RemoteCacheScope
 import org.starfall.generative.integrations.generativeserver.RemoteConversationCache
 import org.starfall.generative.integrations.generativeserver.*
+import org.starfall.generative.shared.model.ChatRole
 import org.starfall.generative.shared.model.provider.ModelProvider
 
 class RemoteWorkspace(private val sessionFactory: suspend (String) -> GenerativeServerSessions, private val scope: CoroutineScope,
@@ -39,7 +40,7 @@ class RemoteWorkspace(private val sessionFactory: suspend (String) -> Generative
     private val saveLastSession: suspend (String, String?) -> Unit = { _, _ -> },
     private val loadActivation: (suspend () -> String?)? = null,
     private val saveActivation: suspend (String?) -> Unit = {},
-    private val cache: RemoteConversationCache? = null,
+    cache: RemoteConversationCache? = null,
     private val cacheScope: suspend (String) -> RemoteCacheScope? = { null },
     private val resolveLocalProvider: suspend (ModelProvider) -> ModelProvider = { it },
     private val openCodeFactory: suspend (String) -> OpenCodeApi? = { null },
@@ -67,20 +68,39 @@ class RemoteWorkspace(private val sessionFactory: suspend (String) -> Generative
     // Keep cursors only while this connection is active; never restore them after reconnect.
     private val eventCursors = mutableMapOf<String, Long>()
     private var activeCacheScope: RemoteCacheScope? = null
-    private suspend fun <T> cacheOrNull(action: suspend () -> T): T? = try { action() }
-    catch (e: CancellationException) { throw e }
-    catch (_: Exception) { null }
-    private suspend fun cached(id: String, owner: RemoteCacheScope?): ServerSnapshot? =
-        if (owner == null || cache == null) null else cacheOrNull { cache.snapshot(owner, id) }
-    private suspend fun store(snapshot: ServerSnapshot, owner: RemoteCacheScope?) {
-        if (owner != null && cache != null) cacheOrNull { cache.save(owner, snapshot) }
+    private val workspaceCache = RemoteWorkspaceCache(cache)
+
+    private data class VoiceRuntimeIdentity(
+        val connectionId: String,
+        val credentialRevision: Long,
+        val openCodeDirectory: String?,
+        val workspaceDirectory: String?,
+        val providerId: String,
+        val modelId: String,
+        val keyId: String?,
+    )
+
+    internal fun voiceRuntime(connectionId: String, credentialRevision: Long, speaking: Boolean): VoiceChatRuntime? {
+        val current = state.value
+        if (!current.enabled || current.restoring || current.connectionId != connectionId ||
+            current.loadingConversationId != null) return null
+
+        val reply = current.conversation?.messages?.lastOrNull { it.role == ChatRole.MODEL }
+        val version = reply?.activeVersion
+        return VoiceChatRuntime(
+            identity = VoiceRuntimeIdentity(connectionId, credentialRevision, current.openCodeDirectory,
+                current.workspaceDirectory, current.providerId, current.modelId, current.keyId),
+            conversationId = current.conversation?.id,
+            selectionRevision = generation to openCode?.selectionRevision,
+            ready = current.canSubmit && current.providerId.isNotBlank() && current.pendingKeys.isEmpty(),
+            busy = current.busy || current.running,
+            failed = current.error || current.actionFailure != null || version?.generationError != null,
+            reply = reply?.takeUnless { version?.generationInterrupted == true || version?.generationError != null }
+                ?.let { VoiceChatReply(it.id, it.content) },
+            speaking = speaking,
+        )
     }
-    private suspend fun storeList(items: List<SessionListItem>, owner: RemoteCacheScope?) {
-        if (owner != null && cache != null) cacheOrNull {
-            cache.saveList(owner, items)
-            cache.prune(owner, items.mapTo(mutableSetOf()) { it.id })
-        }
-    }
+
     /** Local metadata is scoped to the active connection and never includes resolved credentials. */
     fun setLocalProviders(connectionId: String, providers: List<ModelProvider>) {
         if (mutable.value.connectionId != connectionId || mutable.value.openCode) return
@@ -178,10 +198,10 @@ class RemoteWorkspace(private val sessionFactory: suspend (String) -> Generative
                 // the server is checked; the server list/revision is authoritative.
                 val owner = cacheOrNull { cacheScope(id) }
                 val remembered = if (lastSession.containsKey(id)) lastSession[id] else cacheOrNull { loadLastSession(id) }
-                val localList = if (owner == null || cache == null) null else cacheOrNull { cache.list(owner) }
+                val localList = workspaceCache.list(owner)
                 val initial = remembered?.let { previous ->
                     localList?.firstOrNull { it.id == previous && it.deletedAt == null }
-                        ?.let { row -> cached(previous, owner)?.takeIf { it.revision == row.revision } }
+                        ?.let { row -> workspaceCache.cached(previous, owner)?.takeIf { it.revision == row.revision } }
                 }
                 if (epoch != generation) return@launch
                 activeCacheScope = owner
@@ -203,7 +223,7 @@ class RemoteWorkspace(private val sessionFactory: suspend (String) -> Generative
                         mutable.value.loadingConversationId == null && list.any { it.id == previous }
                     }
                     val hint = prior?.let { previous ->
-                        (initial?.takeIf { it.sessionId == previous } ?: cached(previous, owner))
+                        (initial?.takeIf { it.sessionId == previous } ?: workspaceCache.cached(previous, owner))
                             ?.takeIf { item -> list.any { it.id == previous && it.revision == item.revision } }
                     }
                     val opened = prior?.let {
@@ -217,8 +237,8 @@ class RemoteWorkspace(private val sessionFactory: suspend (String) -> Generative
                     if (epoch != generation) return@withConnection
                     // Complete the cache checkpoint before declaring activation ready,
                     // so an immediate app close/reconnect cannot lose the fetched chat.
-                    storeList(list, owner)
-                    if (opened != null) store(opened, owner)
+                    workspaceCache.storeList(list, owner)
+                    if (opened != null) workspaceCache.store(opened, owner)
                     if (epoch != generation) return@withConnection
                     sessions = api
                     providerKeys = catalog.providers.filter { it.keySelectionRequired }.associate { p -> p.id to p.keys.filter { it.availability == "available" } }
@@ -348,7 +368,7 @@ class RemoteWorkspace(private val sessionFactory: suspend (String) -> Generative
         mutable.update { it.copy(snapshot = current, conversation = it.conversation.takeIf { current != null },
             loadingConversationId = id, busy = true, running = false, error = !connecting && api == null) }
         loadingConversation = scope.launch { try {
-            val hint = current ?: cached(id, owner)?.takeIf { it.revision == expected }
+            val hint = current ?: workspaceCache.cached(id, owner)?.takeIf { it.revision == expected }
             currentCoroutineContext().ensureActive()
             if (epoch != generation || mutable.value.loadingConversationId != id) return@launch
             if (connecting) {
@@ -369,7 +389,7 @@ class RemoteWorkspace(private val sessionFactory: suspend (String) -> Generative
             lastSession[connection] = id
             cacheOrNull { saveLastSession(connection, id) }
             if (epoch != generation) return@launch
-            store(snap, owner)
+            workspaceCache.store(snap, owner)
             if (epoch == generation) mutable.update { setSnapshot(it, snap).copy(loadingConversationId = null, busy = false, error = false, actionFailure = null, providerDiagnostic = null, connectionFailure = null) }
         } catch (e: CancellationException) { throw e }
         catch (failure: Exception) {
@@ -513,8 +533,8 @@ class RemoteWorkspace(private val sessionFactory: suspend (String) -> Generative
                                         } else null
                                     )
                                 }
-                                store(updated, owner)
-                                if (list != null && list.any { it.id == id }) storeList(list, owner)
+                                workspaceCache.store(updated, owner)
+                                if (list != null && list.any { it.id == id }) workspaceCache.storeList(list, owner)
                             }
                             throw FinishedStream()
                         }
@@ -534,7 +554,7 @@ class RemoteWorkspace(private val sessionFactory: suspend (String) -> Generative
                             actionFailure = providerFailure?.takeIf { runtime != null } ?: RemoteActionFailure.GENERATION_FAILED,
                             providerDiagnostic = diagnostic)
                     }
-                    if (recovered != null) store(recovered, owner)
+                    if (recovered != null) workspaceCache.store(recovered, owner)
                 }
             } finally { if (epoch == generation) requestId = null }
         }
@@ -545,6 +565,12 @@ class RemoteWorkspace(private val sessionFactory: suspend (String) -> Generative
         val current = mutable.value
         if (current.connectionId != connectionId || !current.capabilities.serverTools) return null
         return sessions?.listTools()
+    }
+
+    internal suspend fun setToolEnabled(connectionId: String, id: String, enabled: Boolean): List<ServerTool> {
+        val current = mutable.value
+        check(current.connectionId == connectionId && current.capabilities.serverToolSettings)
+        return checkNotNull(sessions).setToolEnabled(id, enabled)
     }
 
     private suspend fun uploadAttachments(
@@ -585,21 +611,7 @@ class RemoteWorkspace(private val sessionFactory: suspend (String) -> Generative
         val snapshot = mutable.value.snapshot ?: return false
         if (files.isNotEmpty() || mutable.value.running || mutable.value.busy) return false
         change(snapshot.sessionId) { snap ->
-            val messages = snap.conversation.getValue("messages") as JsonArray
-            var found = false
-            val edited = messages.map { element ->
-                val message = element.jsonObject
-                if (message["id"]?.jsonPrimitive?.content != id) element else {
-                    found = true
-                    val versions = message.getValue("versions") as JsonArray
-                    val active = message["active_version_index"]?.jsonPrimitive?.intOrNull ?: 0
-                    require(active in versions.indices)
-                    val changed = versions.mapIndexed { index, value -> if (index == active) JsonObject(value.jsonObject + ("content" to JsonPrimitive(content))) else value }
-                    JsonObject(message + ("versions" to JsonArray(changed)))
-                }
-            }
-            require(found)
-            JsonObject(snap.conversation + ("messages" to JsonArray(edited)))
+            editRemoteMessage(snap.conversation, id, content)
         }
         return true
     }
@@ -607,10 +619,7 @@ class RemoteWorkspace(private val sessionFactory: suspend (String) -> Generative
         val snapshot = mutable.value.snapshot ?: return
         if (mutable.value.running || mutable.value.busy) return
         change(snapshot.sessionId) { snap ->
-            val messages = snap.conversation.getValue("messages") as JsonArray
-            val remaining = messages.filter { it.jsonObject["id"]?.jsonPrimitive?.content != id }
-            require(remaining.size != messages.size)
-            JsonObject(snap.conversation + ("messages" to JsonArray(remaining)))
+            deleteRemoteMessage(snap.conversation, id)
         }
     }
     private fun expectedRevision(id: String): Long? = mutable.value.let { state ->
@@ -624,7 +633,7 @@ class RemoteWorkspace(private val sessionFactory: suspend (String) -> Generative
         mutable.update { it.copy(busy = true, actionFailure = null, providerDiagnostic = null) }
         launchConnected(api) {
             try {
-                val snap = api.open(id, cached(id, owner))
+                val snap = api.open(id, workspaceCache.cached(id, owner))
                 if (snap.revision != expected) throw GenerativeServerRpcException(RpcError("revision_conflict", "Conversation changed on the server"))
                 val edited = transform(snap)
                 val previous = snap.conversation["updated_at"]?.jsonPrimitive?.long ?: 0
@@ -636,7 +645,7 @@ class RemoteWorkspace(private val sessionFactory: suspend (String) -> Generative
                         val next = state.copy(items = list.map { it.ui() }, revisions = list.associate { it.id to it.revision }, busy = false)
                         if (state.snapshot?.sessionId == id) setSnapshot(next, updated) else next
                     }
-                    store(updated, owner); storeList(list, owner)
+                    workspaceCache.store(updated, owner); workspaceCache.storeList(list, owner)
                 }
             } catch (e: CancellationException) { throw e }
             catch (failure: Exception) {
@@ -648,7 +657,7 @@ class RemoteWorkspace(private val sessionFactory: suspend (String) -> Generative
                             RemoteActionFailure.REVISION_CONFLICT else RemoteActionFailure.OPERATION_FAILED)
                         if (refreshed != null && state.snapshot?.sessionId == id) setSnapshot(next, refreshed) else next
                     }
-                    if (refreshed != null) store(refreshed, owner)
+                    if (refreshed != null) workspaceCache.store(refreshed, owner)
                 }
             }
         }
@@ -670,8 +679,8 @@ class RemoteWorkspace(private val sessionFactory: suspend (String) -> Generative
                         )
                         if (state.snapshot?.sessionId == id) updated.copy(snapshot = null, conversation = null) else updated
                     }
-                    if (owner != null && cache != null) cacheOrNull { cache.remove(owner, id) }
-                    storeList(list, owner)
+                    workspaceCache.remove(owner, id)
+                    workspaceCache.storeList(list, owner)
                 }
             } catch (e: CancellationException) {
                 throw e

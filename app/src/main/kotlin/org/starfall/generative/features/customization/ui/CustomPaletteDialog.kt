@@ -9,7 +9,6 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -25,8 +24,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import org.starfall.generative.shared.ui.inputs.ControlledSlider
 import org.starfall.generative.R
@@ -36,6 +33,7 @@ import org.starfall.generative.shared.ui.theme.parsePaletteHex
 import org.starfall.generative.shared.ui.theme.toPaletteHex
 import org.starfall.generative.shared.ui.dialogs.Dialog
 import org.starfall.generative.shared.ui.layout.nestedContainerBorder
+import org.starfall.generative.shared.ui.inputs.LiteralKeyboardOptions
 import org.starfall.generative.shared.ui.inputs.OutlinedTextField
 
 /** A draft-only HSV color mixer. Cancel never writes the appearance preference. */
@@ -174,10 +172,7 @@ internal fun CustomPaletteDialog(
                             }
                         },
                         label = { Text(stringResource(R.string.settings_palette_hex)) },
-                        keyboardOptions = KeyboardOptions(
-                            capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false,
-                            keyboardType = KeyboardType.Password
-                        ),
+                        keyboardOptions = LiteralKeyboardOptions,
                         isError = parsePaletteHex(hexDraft) == null,
                         singleLine = true,
                         textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),

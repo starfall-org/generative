@@ -34,8 +34,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -121,15 +119,6 @@ internal fun RemoteSection(
     }
 }
 
-/** Raw SSH/host/path/secret input: no sentence capitalization, autocorrection or IME suggestions. */
-internal fun remoteLiteralKeyboardOptions(
-    keyboardType: KeyboardType = KeyboardType.Password
-) = KeyboardOptions(
-    capitalization = KeyboardCapitalization.None,
-    autoCorrectEnabled = false,
-    keyboardType = keyboardType
-)
-
 @Composable
 internal fun RemoteTextField(
     value: String,
@@ -144,7 +133,8 @@ internal fun RemoteTextField(
     minLines: Int = 1,
     maxLines: Int = if (minLines > 1) 20 else 1,
     singleLine: Boolean = minLines == 1,
-    font: FontFamily? = null
+    font: FontFamily? = null,
+    privateImeInput: Boolean = false
 ) {
     OutlinedTextField(
         value = value,
@@ -156,6 +146,7 @@ internal fun RemoteTextField(
         visualTransformation = visual,
         trailingIcon = trailingIcon,
         keyboardOptions = keyboardOptions,
+        privateImeInput = privateImeInput,
         minLines = minLines,
         maxLines = maxLines,
         singleLine = singleLine,

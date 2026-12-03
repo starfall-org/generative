@@ -11,11 +11,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import org.starfall.generative.R
 import org.starfall.generative.shared.ui.icons.SharedIcon
 import org.starfall.generative.shared.ui.icons.Icons
+import org.starfall.generative.shared.ui.inputs.LiteralKeyboardOptions
+import org.starfall.generative.shared.ui.inputs.UrlKeyboardOptions
 import org.starfall.generative.shared.ui.inputs.OutlinedTextField
 import org.starfall.generative.shared.ui.inputs.KeyValueField
 import org.starfall.generative.shared.ui.inputs.KeyValueValueType
@@ -25,14 +26,14 @@ private fun McpNameField(name: String, onNameChange: (String) -> Unit, literal: 
     OutlinedTextField(value = name, onValueChange = onNameChange,
         label = { Text(stringResource(R.string.common_name)) }, singleLine = true,
         isError = isError, modifier = Modifier.fillMaxWidth().testTag("mcp_name"), keyboardOptions = if (literal)
-            KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Password)
+            LiteralKeyboardOptions
         else KeyboardOptions(capitalization = KeyboardCapitalization.Sentences))
 }
 
 @Composable
 private fun McpUrlField(url: String, onUrlChange: (String) -> Unit) {
     Text(stringResource(R.string.server_url), style = MaterialTheme.typography.titleMedium)
-    OutlinedTextField(url, onUrlChange, placeholder = { Text(stringResource(R.string.common_url)) }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("mcp_url"), keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Password))
+    OutlinedTextField(url, onUrlChange, placeholder = { Text(stringResource(R.string.common_url)) }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("mcp_url"), keyboardOptions = UrlKeyboardOptions)
     if (url.trim().startsWith("http://", true)) Text(stringResource(R.string.http_unencrypted_mcp_warning),
         color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
 }

@@ -1,6 +1,7 @@
 package org.starfall.generative.features.home.chat.ui
 
 
+import org.starfall.generative.shared.ui.inputs.hapticClick
 import org.starfall.generative.shared.ui.menus.ContextMenuAction
 import org.starfall.generative.shared.ui.menus.ContextDropdownMenu
 import androidx.compose.ui.res.stringResource
@@ -495,7 +496,7 @@ private fun MessageActionButton(
     content: @Composable () -> Unit
 ) {
     IconButton(
-        onClick = onClick,
+        onClick = hapticClick(onClick),
         modifier = Modifier.size(32.dp).semantics { this.contentDescription = contentDescription },
         colors = IconButtonDefaults.iconButtonColors(
             contentColor = MaterialTheme.colorScheme.onSurfaceVariant

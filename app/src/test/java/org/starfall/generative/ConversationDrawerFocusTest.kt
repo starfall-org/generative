@@ -289,12 +289,15 @@ class ConversationDrawerFocusTest {
         compose.onNodeWithTag("conversation_drawer_search").assertDoesNotExist()
 
         compose.onNodeWithTag("drawer_server_row").assertDoesNotExist()
+        compose.onNodeWithTag("drawer_instructions_header").assertDoesNotExist()
         compose.onNodeWithTag("conversation_drawer_app_bar_toggle").performClick()
         compose.onNodeWithTag("drawer_server_row").assertIsDisplayed()
         compose.onNodeWithTag("drawer_remote_selected_machine").assertIsDisplayed()
+        compose.onNodeWithTag("drawer_instructions_header").assertIsDisplayed()
         compose.onNodeWithTag("conversation_drawer_app_bar_toggle").performClick()
         compose.onNodeWithTag("drawer_server_row").assertDoesNotExist()
         compose.onNodeWithTag("drawer_remote_selected_machine").assertDoesNotExist()
+        compose.onNodeWithTag("drawer_instructions_header").assertDoesNotExist()
 
         compose.onNodeWithTag("conversation_drawer_search_button").performClick()
         compose.waitForIdle()

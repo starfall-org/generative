@@ -1,5 +1,6 @@
 package org.starfall.generative.shared.ui.dialogs
 
+import org.starfall.generative.shared.ui.inputs.hapticClick
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -40,7 +41,7 @@ fun <T> RadioSelectionDialog(
         onDismissRequest = onDismissRequest,
         title = { Text(title) },
         buttons = {
-            TextButton(onClick = onDismissRequest, modifier = Modifier.testTag("radio-selection-close")) {
+            TextButton(onClick = hapticClick(onDismissRequest), modifier = Modifier.testTag("radio-selection-close")) {
                 Text(stringResource(R.string.common_close))
             }
         },
@@ -51,10 +52,10 @@ fun <T> RadioSelectionDialog(
                     val isSelected = option.value == selected
                     Row(
                         modifier = Modifier.fillMaxWidth()
-                            .selectable(selected = isSelected, role = Role.RadioButton) {
+                            .selectable(selected = isSelected, role = Role.RadioButton, onClick = hapticClick {
                                 onDismissRequest()
                                 onSelected(option.value)
-                            }
+                            })
                             .then(option.testTag?.let { Modifier.testTag(it) } ?: Modifier)
                             .padding(vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,

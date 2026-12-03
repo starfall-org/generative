@@ -6,6 +6,9 @@ import kotlinx.serialization.json.*
 import okhttp3.mockwebserver.*
 import org.junit.Assert.*
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import org.starfall.generative.shared.model.*
 import org.starfall.generative.integrations.media.*
 import org.starfall.generative.shared.helpers.media.*
@@ -22,6 +25,8 @@ import org.starfall.generative.features.home.shared.logic.prepareToolResult
 internal val referencePng: ByteArray get() = Base64.getDecoder().decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l9sAAAAASUVORK5CYII=")
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [28])
 class MediaInputReferenceTest {
     @Test fun videoSchemaAllowsOptionalImageAndRejectsMalformedArguments() {
         val schema = mediaToolSchema("generate_video")

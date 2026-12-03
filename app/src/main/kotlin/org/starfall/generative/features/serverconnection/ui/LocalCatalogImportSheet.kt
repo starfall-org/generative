@@ -2,7 +2,6 @@ package org.starfall.generative.features.serverconnection.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.HorizontalDivider
@@ -24,6 +23,7 @@ import org.starfall.generative.shared.subfeatures.icons.ui.EntityIcon
 import org.starfall.generative.shared.subfeatures.icons.ui.providerInitials
 import org.starfall.generative.shared.ui.icons.Icons
 import org.starfall.generative.shared.ui.sheets.ItemListSheet
+import org.starfall.generative.shared.ui.sheets.ItemListSheetSection
 import org.starfall.generative.shared.ui.sheets.ItemListSheetItem
 
 @Composable
@@ -42,10 +42,19 @@ internal fun ServerConnectionCatalogImport(
     if (kinds.isNotEmpty()) {
         HorizontalDivider()
         Text(stringResource(R.string.server_import_local), style = MaterialTheme.typography.titleSmall)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            stringResource(if (profile.transport == "opencode") R.string.server_import_runtime_credentials
+                else R.string.server_import_credentials),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             kinds.forEach { providers ->
-                OutlinedButton(onClick = { importing = providers }, enabled = !busy) {
-                    Text(stringResource(if (providers) R.string.model_providers else R.string.mcp))
+                OutlinedButton(
+                    onClick = { importing = providers }, enabled = !busy, modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(stringResource(R.string.server_import_kind,
+                        stringResource(if (providers) R.string.model_providers else R.string.mcp)))
                 }
             }
         }
@@ -107,27 +116,38 @@ internal fun LocalCatalogImportSheet(
     onImport: (String) -> Unit
 ) {
     var query by remember { mutableStateOf("") }
-    val filtered = items.filter { it.name.contains(query.trim(), ignoreCase = true) }
+    val filtered = items.filter {
+        it.name.contains(query.trim(), ignoreCase = true) ||
+            (providers && it.groupName?.contains(query.trim(), ignoreCase = true) == true)
+    }
+    fun row(item: LocalImportItem) = ItemListSheetItem(
+        key = item.id, value = item.id,
+        onClick = if (!loading && !busy) ({ onImport(item.id) }) else null,
+        icon = { EntityIcon(item.icon, text = providerInitials(item.name),
+            fallback = if (providers) Icons.Outlined.Hub else Icons.Outlined.Mcp, matchName = item.name) },
+        content = {
+            Column(Modifier.fillMaxWidth()) {
+                Text(item.name, style = MaterialTheme.typography.titleMedium)
+                Text(item.detail, style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    )
+    val ungrouped = stringResource(R.string.ungrouped)
+    val sections = if (providers) filtered.groupBy { it.groupId }.map { (id, members) ->
+        ItemListSheetSection(
+            key = id ?: "", title = members.first().groupName ?: ungrouped,
+            items = members.map { row(it) },
+        )
+    } else emptyList()
     ItemListSheet(
-        title = stringResource(R.string.server_import_local),
+        title = stringResource(R.string.server_import_kind,
+            stringResource(if (providers) R.string.model_providers else R.string.mcp)),
         onDismissRequest = { if (!busy) onDismiss() },
         searchQuery = query,
         onSearchQueryChange = { query = it },
-        items = filtered.map { item ->
-            ItemListSheetItem(
-                key = item.id, value = item.id,
-                onClick = if (!loading && !busy) ({ onImport(item.id) }) else null,
-                icon = { EntityIcon(item.icon, text = providerInitials(item.name),
-                    fallback = if (providers) Icons.Outlined.Hub else Icons.Outlined.Mcp, matchName = item.name) },
-                content = {
-                    Column(Modifier.fillMaxWidth()) {
-                        Text(item.name, style = MaterialTheme.typography.titleMedium)
-                        Text(item.detail, style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-            )
-        },
+        items = if (providers) emptyList() else filtered.map { row(it) },
+        sections = sections,
         loading = loading || busy,
         error = listOfNotNull(error?.let { stringResource(it) }, errorDetail?.takeIf { it.isNotBlank() })
             .joinToString("\n").ifBlank { null },

@@ -1,5 +1,7 @@
 package org.starfall.generative.features.machines.details.ui
 
+import org.starfall.generative.shared.ui.inputs.LiteralKeyboardOptions
+import org.starfall.generative.shared.ui.inputs.UrlKeyboardOptions
 import org.starfall.generative.shared.ui.layout.fadingVerticalScroll
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
@@ -35,7 +37,6 @@ import org.starfall.generative.R
 import org.starfall.generative.features.machines.shared.ui.RemoteErrorText
 import org.starfall.generative.features.machines.shared.ui.RemoteTextField
 import org.starfall.generative.features.machines.shared.ui.RemoteToggle
-import org.starfall.generative.features.machines.shared.ui.remoteLiteralKeyboardOptions
 import org.starfall.generative.shared.model.WebSocketProxyConfig
 import org.starfall.generative.shared.ui.dialogs.Dialog
 import org.starfall.generative.shared.ui.icons.SharedIcon
@@ -62,7 +63,7 @@ internal fun SshOptionsEditor(
                         stringResource(R.string.remote_server_ssh_option_name),
                         Modifier.weight(1f),
                         readOnly = true,
-                        keyboardOptions = remoteLiteralKeyboardOptions()
+                        keyboardOptions = LiteralKeyboardOptions
                     )
                     IconButton(onClick = { onChange(options - key) }) {
                         SharedIcon(Icons.Outlined.Delete, stringResource(R.string.common_remove), tint = MaterialTheme.colorScheme.error)
@@ -72,7 +73,7 @@ internal fun SshOptionsEditor(
                     value,
                     { newValue -> onChange(options + (key to newValue)) },
                     stringResource(R.string.remote_server_ssh_option_value),
-                    keyboardOptions = remoteLiteralKeyboardOptions()
+                    keyboardOptions = LiteralKeyboardOptions
                 )
             }
         }
@@ -81,7 +82,7 @@ internal fun SshOptionsEditor(
                 draftKey,
                 { draftKey = it },
                 stringResource(R.string.remote_server_ssh_option_name),
-                keyboardOptions = remoteLiteralKeyboardOptions()
+                keyboardOptions = LiteralKeyboardOptions
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 RemoteTextField(
@@ -89,7 +90,7 @@ internal fun SshOptionsEditor(
                     { draftValue = it },
                     stringResource(R.string.remote_server_ssh_option_value),
                     Modifier.weight(1f),
-                    keyboardOptions = remoteLiteralKeyboardOptions()
+                    keyboardOptions = LiteralKeyboardOptions
                 )
                 IconButton(
                     enabled = draftKey.isNotBlank() && draftValue.isNotBlank() && draftKey.trim() !in options,
@@ -149,13 +150,13 @@ internal fun WebSocketProxyDialog(
                     url,
                     { url = it; error = null },
                     stringResource(R.string.remote_server_websocket_url),
-                    keyboardOptions = remoteLiteralKeyboardOptions()
+                    keyboardOptions = UrlKeyboardOptions
                 )
                 RemoteTextField(
                     headersText,
                     { headersText = it },
                     stringResource(R.string.remote_server_websocket_headers),
-                    keyboardOptions = remoteLiteralKeyboardOptions(),
+                    keyboardOptions = LiteralKeyboardOptions,
                     minLines = 3,
                     maxLines = 6
                 )
@@ -163,7 +164,7 @@ internal fun WebSocketProxyDialog(
                     connectTimeout,
                     numeric { connectTimeout = it },
                     stringResource(R.string.remote_server_websocket_connect_timeout),
-                    keyboardOptions = remoteLiteralKeyboardOptions(KeyboardType.Number)
+                    keyboardOptions = LiteralKeyboardOptions.copy(keyboardType = KeyboardType.Number)
                 )
                 RemoteToggle(
                     label = stringResource(R.string.remote_server_websocket_skip_certificates),
@@ -201,7 +202,7 @@ internal fun WebSocketProxyDialog(
                             caCertificate,
                             { caCertificate = it },
                             stringResource(R.string.remote_server_websocket_ca_certificate),
-                            keyboardOptions = remoteLiteralKeyboardOptions(),
+                            keyboardOptions = LiteralKeyboardOptions,
                             minLines = 3,
                             maxLines = 8
                         )
@@ -209,31 +210,31 @@ internal fun WebSocketProxyDialog(
                             handshakeTimeout,
                             numeric { handshakeTimeout = it },
                             stringResource(R.string.remote_server_websocket_handshake_timeout),
-                            keyboardOptions = remoteLiteralKeyboardOptions(KeyboardType.Number)
+                            keyboardOptions = LiteralKeyboardOptions.copy(keyboardType = KeyboardType.Number)
                         )
                         RemoteTextField(
                             readTimeout,
                             numeric { readTimeout = it },
                             stringResource(R.string.remote_server_websocket_read_timeout),
-                            keyboardOptions = remoteLiteralKeyboardOptions(KeyboardType.Number)
+                            keyboardOptions = LiteralKeyboardOptions.copy(keyboardType = KeyboardType.Number)
                         )
                         RemoteTextField(
                             writeTimeout,
                             numeric { writeTimeout = it },
                             stringResource(R.string.remote_server_websocket_write_timeout),
-                            keyboardOptions = remoteLiteralKeyboardOptions(KeyboardType.Number)
+                            keyboardOptions = LiteralKeyboardOptions.copy(keyboardType = KeyboardType.Number)
                         )
                         RemoteTextField(
                             closeTimeout,
                             numeric { closeTimeout = it },
                             stringResource(R.string.remote_server_websocket_close_timeout),
-                            keyboardOptions = remoteLiteralKeyboardOptions(KeyboardType.Number)
+                            keyboardOptions = LiteralKeyboardOptions.copy(keyboardType = KeyboardType.Number)
                         )
                         RemoteTextField(
                             subProtocols,
                             { subProtocols = it },
                             stringResource(R.string.remote_server_websocket_subprotocols),
-                            keyboardOptions = remoteLiteralKeyboardOptions()
+                            keyboardOptions = LiteralKeyboardOptions
                         )
                     }
                 }

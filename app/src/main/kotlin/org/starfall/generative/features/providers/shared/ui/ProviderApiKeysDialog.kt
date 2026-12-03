@@ -1,5 +1,6 @@
 package org.starfall.generative.features.providers.shared.ui
 
+import org.starfall.generative.shared.ui.inputs.LiteralKeyboardOptions
 import org.starfall.generative.shared.ui.layout.fadingVerticalScroll
 import org.starfall.generative.shared.ui.lists.FadingLazyColumn
 import org.starfall.generative.shared.ui.menus.ContextMenuAction
@@ -15,7 +16,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -26,7 +26,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -76,7 +75,8 @@ internal fun ProviderApiKeysDialog(
                 OutlinedTextField(label, { label = it }, label = { Text(stringResource(R.string.common_label)) },
                     singleLine = true, modifier = Modifier.fillMaxWidth().testTag("provider_api_key_label"))
                 OutlinedTextField(value, { value = it; error = null }, label = { Text(stringResource(R.string.provider_api_key_value)) },
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None),
+                    keyboardOptions = LiteralKeyboardOptions,
+                    privateImeInput = true,
                     visualTransformation = if (revealed) VisualTransformation.None else ApiKeyMask,
                     trailingIcon = { IconButton(onClick = { revealed = !revealed }) {
                         SharedIcon(if (revealed) Icons.Outlined.Visibility else Icons.Outlined.VisibilityOff,

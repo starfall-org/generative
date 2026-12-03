@@ -1,5 +1,6 @@
 package org.starfall.generative.features.machines.list.ui
 
+import org.starfall.generative.shared.ui.inputs.LiteralKeyboardOptions
 import org.starfall.generative.shared.ui.layout.fadingVerticalScroll
 import org.starfall.generative.shared.ui.inputs.SelectionDropdown
 import androidx.compose.foundation.layout.Arrangement
@@ -25,7 +26,6 @@ import org.starfall.generative.shared.ui.icons.SharedIcon
 import org.starfall.generative.shared.ui.icons.Icons
 import org.starfall.generative.features.machines.shared.ui.RemoteErrorText
 import org.starfall.generative.features.machines.shared.ui.RemoteTextField
-import org.starfall.generative.features.machines.shared.ui.remoteLiteralKeyboardOptions
 import org.starfall.generative.shared.model.RemoteMachine
 import org.starfall.generative.shared.ui.dialogs.Dialog
 import org.starfall.generative.shared.ui.machines.MachineDialogTitle
@@ -91,7 +91,7 @@ internal fun PortForwardDialog(
                             onValueChange = { localText = it; error = null },
                             label = stringResource(R.string.remote_server_forward_local_rules),
                             supporting = stringResource(R.string.remote_server_forward_local_hint),
-                            keyboardOptions = remoteLiteralKeyboardOptions(),
+                            keyboardOptions = LiteralKeyboardOptions,
                             minLines = 3
                         )
                     }
@@ -101,7 +101,7 @@ internal fun PortForwardDialog(
                             onValueChange = { remoteText = it; error = null },
                             label = stringResource(R.string.remote_server_forward_remote_rules),
                             supporting = stringResource(R.string.remote_server_forward_remote_hint),
-                            keyboardOptions = remoteLiteralKeyboardOptions(),
+                            keyboardOptions = LiteralKeyboardOptions,
                             minLines = 3
                         )
                     }
@@ -116,7 +116,7 @@ internal fun PortForwardDialog(
                             label = stringResource(R.string.remote_server_forward_dynamic_ports),
                             supporting = stringResource(R.string.remote_server_forward_dynamic_hint),
                             // Raw password-style IME disables composition but still offers commas for the list.
-                            keyboardOptions = remoteLiteralKeyboardOptions()
+                            keyboardOptions = LiteralKeyboardOptions
                         )
                     }
                 }

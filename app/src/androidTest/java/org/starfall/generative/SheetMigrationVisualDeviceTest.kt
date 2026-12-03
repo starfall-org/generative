@@ -12,7 +12,8 @@ import org.junit.Test
 import org.starfall.generative.features.home.shared.ui.*
 import org.starfall.generative.features.speech.ui.SpeechEnginePickerSheet
 import org.starfall.generative.features.customization.ui.MediaStoragePhotoSheet
-import org.starfall.generative.features.storage.ui.MediaStorageSheet
+import org.starfall.generative.features.storage.ui.MediaStorageGrid
+import org.starfall.generative.features.home.drawer.ui.DrawerQuickShortcuts
 import org.starfall.generative.shared.subfeatures.media.logic.ToolFiles
 import org.starfall.generative.shared.model.SpeechEngine
 import java.io.File
@@ -98,10 +99,12 @@ class SheetMigrationVisualDeviceTest {
         screenshot("speech_engines")
     }
 
-    @Test fun mediaStorageSheetRendersWithoutPhotos() {
+    @Test fun drawerMediaRendersWithoutPhotos() {
         val store = ToolFiles(File(compose.activity.cacheDir, "test_migration_empty_media"))
-        setSheet { MediaStorageSheet(store = store, onDismiss = {}) }
-        compose.onNodeWithTag("media-storage-sheet").assertIsDisplayed()
+        compose.setContent { MaterialTheme { DrawerQuickShortcuts(mediaContent = { MediaStorageGrid(store) }) } }
+        compose.onNodeWithTag("drawer_media_card").performClick()
+        compose.onNodeWithTag("media-storage-content").assertIsDisplayed()
+        compose.onNodeWithTag("app-bottom-sheet").assertDoesNotExist()
         screenshot("media_storage")
     }
 

@@ -10,6 +10,8 @@ import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.flow.update
 import java.io.*
+import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.security.MessageDigest
 import java.util.UUID
 import kotlin.coroutines.coroutineContext
@@ -95,6 +97,39 @@ class ToolFiles(
     }
     fun clearUploads() {
         uploadStore?.clearAll()
+    }
+
+    /** Backup paths are relative to each storage root and preserve user-created subdirectories. */
+    internal fun backupFiles(): Map<String, File> {
+        val root = directory.canonicalFile
+        return root.walkTopDown()
+            .onEnter { it.canonicalFile == it && !isTransientStorageName(it.name) }
+            .onFail { _, error -> throw error }
+            .filter { it.isFile && it.canonicalFile == it && !isTransientStorageName(it.name) }
+            .associateBy { it.relativeTo(root).invariantSeparatorsPath }
+    }
+
+    internal fun backupUploads(): Map<String, File> = uploadStore?.backupFiles().orEmpty()
+
+    internal fun clearForRestore(recursive: Boolean) {
+        fun clear(store: ToolFiles) {
+            synchronized(store.index) {
+                val root = store.directory.canonicalFile.toPath()
+                if (Files.exists(root)) {
+                    if (recursive) Files.walk(root).use { paths ->
+                        paths.filter { it != root }.sorted(Comparator.reverseOrder()).forEach { Files.delete(it) }
+                    } else Files.list(root).use { paths ->
+                        // Older backups had no access to nested files.
+                        paths.filter { !Files.isDirectory(it, NOFOLLOW_LINKS) }
+                            .filter { !isTransientStorageName(it.fileName.toString()) }.forEach { Files.delete(it) }
+                    }
+                }
+                store.index.hashes.clear()
+            }
+        }
+        clear(this)
+        uploadStore?.let(::clear)
+        revision.update { it + 1 }
     }
     /** Temporary media lives only in cache and never appears in Media Storage. */
     fun openTemporarySession(id: String, cacheDirectory: File? = null) {
@@ -250,12 +285,16 @@ class ToolFiles(
 
     /** Restores a previously exported app-private file under its original reference name. */
     suspend fun restore(name: String, input: InputStream, maxBytes: Long = limit) = withContext(Dispatchers.IO) {
-        require(name.matches(Regex("[a-zA-Z0-9._-]+")) && !name.endsWith(".part") && !name.endsWith(".spill")) {
-            "Invalid stored file name."
-        }
+        require(isStoredMediaPath(name)) { "Invalid stored file name." }
         checkSpace()
-        val destination = File(directory, name)
-        val temporary = File(directory, "$name.restore.part")
+        val root = directory.canonicalFile
+        val destination = File(root, name)
+        require(destination.canonicalFile == destination && destination.toPath().startsWith(root.toPath())) {
+            "Invalid stored file path."
+        }
+        val parent = requireNotNull(destination.parentFile)
+        check(parent.mkdirs() || parent.isDirectory) { "Could not create stored file directory." }
+        val temporary = File.createTempFile("restore-", ".part", parent)
         try {
             input.use { source ->
                 temporary.outputStream().use { output ->

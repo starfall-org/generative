@@ -1,11 +1,12 @@
 package org.starfall.generative.features.mcp.shared.ui
 
+import org.starfall.generative.shared.ui.inputs.LiteralKeyboardOptions
+import org.starfall.generative.shared.ui.inputs.UrlKeyboardOptions
 import org.starfall.generative.shared.ui.LoadingIndicator
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -13,7 +14,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
@@ -48,13 +48,16 @@ internal fun McpOAuthFields(url: String, clientId: String, onClientIdChange: (St
     if (advanced) {
         Text(stringResource(R.string.client_id), style = MaterialTheme.typography.titleSmall)
         OutlinedTextField(clientId, onClientIdChange, placeholder = { Text(stringResource(R.string.mcp_oauth_client_id_optional)) },
+            keyboardOptions = LiteralKeyboardOptions,
             supportingText = { Text(stringResource(R.string.mcp_oauth_client_id_help)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(clientSecret, onClientSecretChange, label = { Text(stringResource(R.string.client_secret)) },
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None),
+            keyboardOptions = LiteralKeyboardOptions,
+            privateImeInput = true,
             supportingText = { Text(stringResource(R.string.mcp_oauth_client_secret_help)) }, singleLine = true,
             visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
         Text(stringResource(R.string.redirect_uri), style = MaterialTheme.typography.titleSmall)
         OutlinedTextField(redirectUri, onRedirectUriChange, singleLine = true, modifier = Modifier.fillMaxWidth(),
+            keyboardOptions = UrlKeyboardOptions,
             colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
                 unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant),
             supportingText = { Text(stringResource(R.string.mcp_oauth_redirect_uri_help, McpOAuthService.REDIRECT_URI)) })

@@ -1,5 +1,6 @@
 package org.starfall.generative.features.settings.ui
 
+import org.starfall.generative.shared.ui.layout.SettingsActionPreference
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row

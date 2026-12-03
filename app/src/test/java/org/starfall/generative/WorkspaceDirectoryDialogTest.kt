@@ -17,7 +17,7 @@ import org.starfall.generative.features.home.shared.model.WorkspaceDirectoryList
 import org.starfall.generative.shared.ui.theme.GenerativeTheme
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [28], qualifiers = "en-w420dp-h900dp-xhdpi", application = LibraryTestApplication::class)
+@Config(sdk = [28], qualifiers = "en-w320dp-h900dp-xhdpi", application = LibraryTestApplication::class)
 class WorkspaceDirectoryDialogTest {
     @get:Rule val compose = createComposeRule()
 

@@ -106,8 +106,10 @@ internal class McpAttachments(private val entries: List<Entry>, private val sett
         ToolDefinition(
             name = LIST_MCPS_TOOL_NAME,
             description = "List the MCP servers that are not attached yet, as {mcp_name, mcp_id}. " +
-                "Their tools are only available after connect_mcps.",
-            schema = obj("type" to str("object"), "properties" to obj())
+                "Their tools are only available after connect_mcps. Pass next_cursor as cursor to see more servers.",
+            schema = obj("type" to str("object"), "properties" to obj(
+                "cursor" to obj("type" to str("string"), "description" to str("The previous page's next_cursor."))
+            ))
         ),
         ToolDefinition(
             name = CONNECT_MCPS_TOOL_NAME,
@@ -134,17 +136,25 @@ internal class McpAttachments(private val entries: List<Entry>, private val sett
     )
 
     fun execute(name: String, args: JsonObject): JsonObject = when (name) {
-        LIST_MCPS_TOOL_NAME -> list()
+        LIST_MCPS_TOOL_NAME -> list(args)
         CONNECT_MCPS_TOOL_NAME -> load(args)
         else -> error("Unknown internal tool: $name")
     }
 
-    private fun list(): JsonObject {
-        val shown = dynamicEntries.take(settings.listLimit)
+    private fun list(args: JsonObject): JsonObject {
+        val cursor = (args["cursor"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+        val start = if (cursor == null) 0 else {
+            val index = dynamicEntries.indexOfFirst { it.serverId == cursor }
+            require(index >= 0) { "Unknown cursor. Call list_mcps without a cursor to restart." }
+            index + 1
+        }
+        val remaining = dynamicEntries.drop(start).filterNot { it.serverId in loaded }
+        val shown = remaining.take(settings.listLimit)
         lastPreview = "Got ${shown.size} MCP server(s)."
         val mcps = JsonArray(shown.map { obj("mcp_name" to str(it.name), "mcp_id" to str(it.serverId)) })
-        return if (shown.size < dynamicEntries.size) {
-            obj("mcps" to mcps, "total" to JsonPrimitive(dynamicEntries.size), "truncated" to JsonPrimitive(true))
+        return if (shown.size < remaining.size) {
+            obj("mcps" to mcps, "total" to JsonPrimitive(remaining.size), "truncated" to JsonPrimitive(true),
+                "next_cursor" to str(shown.last().serverId))
         } else {
             obj("mcps" to mcps)
         }

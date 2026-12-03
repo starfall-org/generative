@@ -56,22 +56,25 @@ fun <T> TemplateAutocompleteMenu(
         onValueChange(updated)
     }
 
+    fun completionKey(event: KeyEvent): Boolean {
+        if (event.type != KeyEventType.KeyDown || suggestions.isEmpty()) return false
+        return when (event.key) {
+            Key.DirectionDown -> { activeIndex = (activeIndex + 1) % suggestions.size; true }
+            Key.DirectionUp -> { activeIndex = (activeIndex - 1 + suggestions.size) % suggestions.size; true }
+            Key.Tab, Key.Enter, Key.NumPadEnter -> {
+                apply(suggestions[activeIndex.coerceIn(suggestions.indices)])
+                true
+            }
+            Key.Escape -> { dismissedAt = value.text to cursor; true }
+            else -> false
+        }
+    }
+
     ExposedDropdownMenuBox(expanded = suggestions.isNotEmpty(), onExpandedChange = {}) {
-        content(Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable, enabled = enabled)
+        // Match suggestions before Material takes arrows or Tab to move focus into the popup.
+        content(Modifier.onPreviewKeyEvent(::completionKey)
             .onFocusChanged { focused = it.isFocused }
-            .onPreviewKeyEvent { event ->
-                if (event.type != KeyEventType.KeyDown || suggestions.isEmpty()) false
-                else when (event.key) {
-                    Key.DirectionDown -> { activeIndex = (activeIndex + 1) % suggestions.size; true }
-                    Key.DirectionUp -> { activeIndex = (activeIndex - 1 + suggestions.size) % suggestions.size; true }
-                    Key.Tab, Key.Enter, Key.NumPadEnter -> {
-                        apply(suggestions[activeIndex.coerceIn(suggestions.indices)])
-                        true
-                    }
-                    Key.Escape -> { dismissedAt = value.text to cursor; true }
-                    else -> false
-                }
-            })
+            .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable, enabled = enabled))
         ExposedDropdownMenu(expanded = suggestions.isNotEmpty(),
             onDismissRequest = { dismissedAt = value.text to cursor }, modifier = Modifier.heightIn(max = 288.dp)) {
             suggestions.forEachIndexed { index, suggestion ->

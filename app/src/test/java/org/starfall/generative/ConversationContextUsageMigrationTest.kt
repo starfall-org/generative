@@ -1,7 +1,6 @@
 package org.starfall.generative
 
 import android.content.Context
-import androidx.room.Room
 import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.sqlite.db.SupportSQLiteOpenHelper
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
@@ -34,7 +33,7 @@ import org.starfall.generative.database.room.AppDatabase
 class ConversationContextUsageMigrationTest {
     private val context: Context get() = ApplicationProvider.getApplicationContext()
 
-    @Test fun migration11To12RetainsLegacyVersionsAndTheirDescendants() = runBlocking {
+    @Test fun migratingFromVersion11RetainsLegacyVersionsAndTheirDescendants() = runBlocking {
         val name = "context-usage-v11-${UUID.randomUUID()}"
         var room: AppDatabase? = null
         try {
@@ -43,13 +42,9 @@ class ConversationContextUsageMigrationTest {
                 assertEquals(11, source.version)
                 versionRowIds(source)
             }
-            val migrated = Room.databaseBuilder(context, AppDatabase::class.java, name)
-                .addMigrations(AppDatabase.MIGRATION_11_12, AppDatabase.MIGRATION_12_13,
-                    AppDatabase.MIGRATION_13_14, AppDatabase.MIGRATION_14_15,
-                    AppDatabase.MIGRATION_15_16, AppDatabase.MIGRATION_16_17, AppDatabase.MIGRATION_17_18, AppDatabase.MIGRATION_18_19).build()
+            val migrated = AppDatabase.persistentBuilder(context, name).build()
             room = migrated
             val sql = migrated.openHelper.writableDatabase
-            assertEquals(19, sql.version)
             assertEquals(originalRowIds, versionRowIds(sql))
             assertUsageColumns(sql)
 

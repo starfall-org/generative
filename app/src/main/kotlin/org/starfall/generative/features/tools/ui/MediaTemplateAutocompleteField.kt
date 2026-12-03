@@ -1,7 +1,6 @@
 package org.starfall.generative.features.tools.ui
 
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -17,11 +16,10 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import org.starfall.generative.shared.model.media.MediaRequestStep
 import org.starfall.generative.shared.ui.inputs.TemplateAutocompleteMenu
+import org.starfall.generative.shared.ui.inputs.LiteralKeyboardOptions
 import org.starfall.generative.shared.ui.inputs.OutlinedTextField
 
 /** Cursor-aware completion shared by endpoint, request JSON and header-value editors. */
@@ -75,8 +73,7 @@ internal fun MediaTemplateAutocompleteField(
             fieldValue = updated
             if (updated.text != value) onValueChange(updated.text)
         }, modifier = modifier.then(completionModifier), textStyle = textStyle,
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None,
-                autoCorrectEnabled = false, keyboardType = KeyboardType.Password),
+            keyboardOptions = LiteralKeyboardOptions,
             label = label, supportingText = supportingText, isError = isError,
             singleLine = singleLine, minLines = minLines, maxLines = maxLines)
     }

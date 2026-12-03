@@ -9,6 +9,7 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import kotlinx.serialization.json.JsonObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.starfall.generative.features.appdata.logic.readZipBackup
@@ -123,6 +124,27 @@ class ZipAppDataTransferTest {
                 org.junit.Assert.fail("Traversal should have been rejected")
             } catch (_: IllegalStateException) { }
         } finally { staging.deleteRecursively() }
+    }
+
+    @Test fun acceptsEmptyZipDirectoriesAndRejectsDirectoriesWithFileContents() {
+        val staging = Files.createTempDirectory("generative-backup-directories").toFile()
+        fun archive(directoryContents: ByteArray): ByteArray = ByteArrayOutputStream().also { output ->
+            ZipOutputStream(output).use { zip ->
+                zip.putNextEntry(ZipEntry("files/"))
+                zip.write(directoryContents)
+                zip.closeEntry()
+                zip.putNextEntry(ZipEntry("manifest.json"))
+                zip.write("""{"exportedAt":"now"}""".toByteArray())
+            }
+        }.toByteArray()
+        try {
+            assertEquals("now", readZipBackup(archive(byteArrayOf()).inputStream(), staging).data.exportedAt)
+            assertThrows(IllegalStateException::class.java) {
+                readZipBackup(archive(byteArrayOf(1)).inputStream(), staging)
+            }
+        } finally {
+            staging.deleteRecursively()
+        }
     }
 
     @Test(expected = IllegalStateException::class)

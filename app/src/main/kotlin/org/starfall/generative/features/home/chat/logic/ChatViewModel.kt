@@ -9,15 +9,13 @@ import org.starfall.generative.shared.subfeatures.media.logic.ToolFiles
 import org.starfall.generative.integrations.speech.SpeechAudioPlayer
 import org.starfall.generative.integrations.speech.SpeechSynthesisService
 import org.starfall.generative.integrations.speech.TtsHelper
-import org.starfall.generative.shared.model.ChatRole
 import org.starfall.generative.shared.model.Conversation
+import org.starfall.generative.shared.model.ChatRole
+import org.starfall.generative.features.home.chat.model.VoiceChatReply
+import org.starfall.generative.features.home.chat.model.VoiceChatRuntime
 import org.starfall.generative.shared.model.ConversationListItem
 import org.starfall.generative.shared.model.ConversationSummaryRequest
 import org.starfall.generative.shared.model.AgentSkill
-import org.starfall.generative.shared.model.DEFAULT_TITLE_GENERATION_MIN_MESSAGES
-import org.starfall.generative.shared.model.DEFAULT_TITLE_GENERATION_MIN_WORDS
-import org.starfall.generative.shared.model.MIN_TITLE_GENERATION_MIN_MESSAGES
-import org.starfall.generative.shared.model.MIN_TITLE_GENERATION_MIN_WORDS
 import org.starfall.generative.shared.model.McpInfo
 import org.starfall.generative.shared.model.InstructionLibrary
 import org.starfall.generative.shared.model.SpeechService
@@ -47,37 +45,6 @@ import org.starfall.generative.features.home.chat.logic.input.DirectMediaRequest
 import org.starfall.generative.shared.model.language.ModelType
 import org.starfall.generative.features.home.chat.model.ContextWindowStatus
 import org.starfall.generative.features.home.chat.model.ActiveChatStreamState
-
-internal fun shouldGenerateConversationTitle(
-    userText: String,
-    messageCount: Int,
-    minimumWords: Int = DEFAULT_TITLE_GENERATION_MIN_WORDS,
-    minimumMessages: Int = DEFAULT_TITLE_GENERATION_MIN_MESSAGES
-): Boolean {
-    val wordTrigger = minimumWords > MIN_TITLE_GENERATION_MIN_WORDS &&
-        userText.trim().split(Regex("\\s+")).count { it.isNotEmpty() } >= minimumWords
-    val messageTrigger = messageCount >= minimumMessages.coerceAtLeast(MIN_TITLE_GENERATION_MIN_MESSAGES)
-    return wordTrigger || messageTrigger
-}
-
-internal fun Conversation.startedWithDirectMedia(): Boolean =
-    messages.firstOrNull { it.role == ChatRole.MODEL }?.activeVersion?.toolActivity?.any {
-        it.name == "generate_image" || it.name == "generate_video"
-    } == true
-
-private fun Conversation.asConversationListItem() = ConversationListItem(
-    id = id,
-    title = title,
-    createdAt = createdAt,
-    updatedAt = updatedAt,
-    tokenCount = tokenCount,
-    providerId = providerId,
-    modelId = modelId,
-    profileId = profileId,
-    reasoningEffort = reasoningEffort,
-    hasMessages = messages.isNotEmpty(),
-    hasSummary = summary != null
-)
 
 /** Composes chat UI state; workflows are delegated to focused services under `logic/service/`. */
 class ChatViewModel(
@@ -133,7 +100,8 @@ class ChatViewModel(
         toolChat.generate(provider, model, messages, prompt, mcpServers.value, providers.value,
             settings = { toolSettings.value },
             maxToolRounds = { appPreferences.value.effectiveToolRoundLimit },
-            takePendingMessage = { takePendingMessage(conversationId) },
+            pendingMessage = { conversationCoordinator.pendingMessage(conversationId) },
+            consumePendingMessage = { conversationCoordinator.consumePendingMessage(conversationId, it) },
             mcpAttachmentSettings = { appPreferences.value.mcpAttachments },
             createSkillRequested = createSkillRequested,
             remoteWorkspaces = { existingGeneration(conversationId)?.snapshot?.remoteWorkspaces.orEmpty() },
@@ -188,20 +156,9 @@ class ChatViewModel(
     ) { conversation, streams -> conversation?.id?.let(streams::get) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    private data class GenerationUiState(
-        val busy: Boolean = false,
-        val error: String? = null,
-        val waitingForTool: Boolean = false
-    )
-
-    /** Each conversation owns its stream so changing chats never changes another chat's controls. */
-    private val generations = mutableMapOf<String, ChatGeneration>()
-    private val generationObservers = mutableMapOf<String, Job>()
-    private val generationLock = Any()
-    private val _generationStates = MutableStateFlow<Map<String, GenerationUiState>>(emptyMap())
-
-    private fun generationFor(conversationId: String): ChatGeneration = synchronized(generationLock) {
-        generations.getOrPut(conversationId) {
+    private val generationRegistry = ChatGenerationRegistry(
+        scope = viewModelScope,
+        createGeneration = {
             ChatGeneration(
                 scope = viewModelScope,
                 onRequestStarted = onRequestStarted,
@@ -225,47 +182,32 @@ class ChatViewModel(
                         } else current + (id to stream)
                     }
                 }
-            ).also { generation ->
-                generationObservers[conversationId] = viewModelScope.launch {
-                    combine(generation.busy, generation.error, generation.waitingForTool) { busy, error, waitingForTool ->
-                        GenerationUiState(busy, error, waitingForTool)
-                    }.collect { state ->
-                        _generationStates.update { it + (conversationId to state) }
-                        if (!state.busy) {
-                            _activeStreams.update { retainChatStreams(it, _currentConversation.value?.id) }
-                        }
-                    }
-                }
-            }
-        }
-    }
+            )
+        },
+        onGenerationIdle = {
+            _activeStreams.update { retainChatStreams(it, _currentConversation.value?.id) }
+        },
+        onGenerationRemoved = { id -> _activeStreams.update { it - id } }
+    )
 
-    private fun releaseTemporaryGeneration(conversationId: String) {
-        synchronized(generationLock) {
-            generationObservers.remove(conversationId)?.cancel()
-            generations.remove(conversationId)
-        }
-        _generationStates.update { it - conversationId }
-        _activeStreams.update { it - conversationId }
-    }
-
-    private fun existingGeneration(conversationId: String): ChatGeneration? =
-        synchronized(generationLock) { generations[conversationId] }
+    private fun generationFor(conversationId: String) = generationRegistry.generationFor(conversationId)
+    private fun existingGeneration(conversationId: String) = generationRegistry.existingGeneration(conversationId)
+    private fun releaseTemporaryGeneration(conversationId: String) = generationRegistry.releaseTemporaryGeneration(conversationId)
 
     private fun generationForCurrent(): ChatGeneration? =
         _currentConversation.value?.id?.let(::existingGeneration)
 
     /** Busy state for the selected chat only; this controls its stop/send button. */
-    val isGenerating: StateFlow<Boolean> = combine(_currentConversation, _generationStates) { conversation, states ->
+    val isGenerating: StateFlow<Boolean> = combine(_currentConversation, generationRegistry.states) { conversation, states ->
         conversation?.id?.let { states[it]?.busy } == true
     }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
-    val isWaitingForTool: StateFlow<Boolean> = combine(_currentConversation, _generationStates) { conversation, states ->
+    val isWaitingForTool: StateFlow<Boolean> = combine(_currentConversation, generationRegistry.states) { conversation, states ->
         conversation?.id?.let { states[it]?.waitingForTool } == true
     }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     /** Global state used only by the background-generation service. */
-    val isAnyGenerating: StateFlow<Boolean> = _generationStates
+    val isAnyGenerating: StateFlow<Boolean> = generationRegistry.states
         .map { states -> states.values.any { it.busy } }
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
@@ -274,11 +216,11 @@ class ChatViewModel(
      * streamed. This is the state used by the screen wakelock's automatic mode; tool calls are
      * deliberately excluded there.
      */
-    val isAnyResponseActive: StateFlow<Boolean> = _generationStates
+    val isAnyResponseActive: StateFlow<Boolean> = generationRegistry.states
         .map { states -> states.values.any { it.busy && !it.waitingForTool } }
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
-    val generatingConversationIds: StateFlow<Set<String>> = _generationStates
+    val generatingConversationIds: StateFlow<Set<String>> = generationRegistry.states
         .map { states -> states.filterValues { it.busy }.keys }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
 
@@ -287,7 +229,7 @@ class ChatViewModel(
         conversation?.id?.takeIf { busy }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    val chatError: StateFlow<String?> = combine(_currentConversation, _generationStates) { conversation, states ->
+    val chatError: StateFlow<String?> = combine(_currentConversation, generationRegistry.states) { conversation, states ->
         conversation?.id?.let { states[it]?.error }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
@@ -335,10 +277,8 @@ class ChatViewModel(
         deletingAllConversations = deletingAllConversations,
         appPreferences = appPreferences,
         existingGeneration = ::existingGeneration,
-        generationsFor = { ids -> synchronized(generationLock) {
-            generations.filterKeys { it in ids }.values.toList()
-        } },
-        allGenerations = { synchronized(generationLock) { generations.values.toList() } },
+        generationsFor = generationRegistry::generationsFor,
+        allGenerations = generationRegistry::allGenerations,
         providerForConversation = modelContext::conversationModelProvider,
         disconnectRemoteMachines = toolChat::disconnectRemoteMachines,
         summaryConversationId = { summaryProgress.value?.conversationId },
@@ -432,8 +372,6 @@ class ChatViewModel(
         conversationTitleGenerator.cancelFor(conversationIds)
     private fun restoreLastConversation() = conversationCoordinator.restoreLastConversation()
     private fun drainQueuedMessages() = conversationCoordinator.drainQueuedMessages()
-    private fun takePendingMessage(conversationId: String): StoredMessage? =
-        conversationCoordinator.takePendingMessage(conversationId)
     private fun writeConversation(
         serialize: Boolean = false,
         beforeLaunch: () -> Unit = {},
@@ -483,12 +421,7 @@ class ChatViewModel(
     suspend fun finishRestore(succeeded: Boolean) {
         try {
             if (succeeded) conversationCoordinator.resetAfterRestore()
-            synchronized(generationLock) {
-                generationObservers.values.forEach { it.cancel() }
-                generationObservers.clear()
-                generations.clear()
-            }
-            _generationStates.value = emptyMap()
+            generationRegistry.clear()
             _liveConversationPreviews.value = emptyMap()
             _activeStreams.value = emptyMap()
         } finally {
@@ -496,10 +429,6 @@ class ChatViewModel(
         }
         if (succeeded) restoreLastConversation()
     }
-    fun deleteAllUserData(attachedFiles: Collection<String> = emptyList()) =
-        clearAllConversations(attachedFiles)
-
-
     init {
         viewModelScope.launch {
             currentConversation.map { it?.id }.distinctUntilChanged().collect { currentId ->
@@ -597,6 +526,36 @@ class ChatViewModel(
     fun speakText(text: String, messageId: String? = null) = speech.speak(text, messageId)
     fun testVoice(service: SpeechService, text: String) = speech.speakWithService(service, text, isTest = true)
     fun stopSpeaking() = speech.stop()
+
+    internal suspend fun speakVoiceReply(reply: VoiceChatReply) =
+        speech.speakVoiceReply(reply.text, reply.id)
+
+    internal val voicePlaybackActive: Boolean
+        get() = speech.speakingMessageId.value != null || speech.activeTestServiceId.value != null
+
+    internal fun localVoiceRuntime(): VoiceChatRuntime? {
+        if (loadingConversationId.value != null) return null
+        val conversation = currentConversation.value
+        val (provider, modelId) = modelContext.selectedChatModel(conversation, appPreferences.value)
+        val generation = conversation?.id?.let(::existingGeneration)
+        val reply = conversation?.messages?.lastOrNull { it.role == ChatRole.MODEL }
+        val version = reply?.activeVersion
+        return VoiceChatRuntime(
+            identity = Triple("local", provider?.id, modelId),
+            selectionRevision = conversationCoordinator.selectionRevision,
+            conversationId = conversation?.id,
+            ready = provider != null && !provider.isHidden && modelId.isNotBlank() &&
+                provider.config.modelIds?.contains(modelId) != false &&
+                (provider.config.modelConfigs[modelId]?.modelType ?: ModelType.TEXT_GENERATION) == ModelType.TEXT_GENERATION &&
+                !isRestoreInProgress,
+            busy = generation?.busy?.value == true || summaryJob?.isActive == true ||
+                pendingConversationWrites > 0 || queuedMessages.value.isNotEmpty(),
+            failed = generation?.error?.value != null || version?.generationError != null,
+            reply = reply?.takeUnless { version?.generationInterrupted == true || version?.generationError != null }
+                ?.let { VoiceChatReply(it.id, it.content) },
+            speaking = voicePlaybackActive,
+        )
+    }
 
     fun setConversationReasoningEffort(effort: String?) {
         val current = _currentConversation.value ?: return
@@ -712,12 +671,4 @@ class ChatViewModel(
         speech.shutdown()
     }
 
-}
-
-/** Keep live generations across navigation, and only the mounted conversation's frozen handoff. */
-internal fun retainChatStreams(
-    streams: Map<String, ActiveChatStreamState>,
-    currentConversationId: String?
-): Map<String, ActiveChatStreamState> = streams.filter { (id, stream) ->
-    id == currentConversationId || !stream.stopSignal.isFrozen
 }

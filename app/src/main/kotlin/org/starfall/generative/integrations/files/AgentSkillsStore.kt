@@ -3,6 +3,7 @@ package org.starfall.generative.integrations.files
 import android.content.Context
 import java.io.File
 import java.nio.charset.CodingErrorAction
+import java.nio.file.Files
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -62,13 +63,28 @@ class AgentSkillsStore(private val directory: File) {
         skills.sortedWith(compareBy<AgentSkill> { priority[it.name] ?: Int.MAX_VALUE }.thenBy { it.name })
     }
 
-    suspend fun replaceAll(skills: List<AgentSkill>) = withContext(Dispatchers.IO) {
+    suspend fun replaceAll(skills: List<AgentSkill>, backupFiles: Map<String, File> = emptyMap()) = withContext(Dispatchers.IO) {
         synchronized(lock) {
             directory.mkdirs()
             val normalized = skills
                 .filterNot { it.id == DEFAULT_AGENT_SKILL_ID || it.name == DEFAULT_AGENT_SKILL_ID }
                 .map(::validateSkill)
                 .associateBy { it.name }
+
+            val archivedSkills = normalized.keys.filter { "$it/$SKILL_FILE_NAME" in backupFiles }.toSet()
+            if (archivedSkills.isNotEmpty()) {
+                // A raw SKILL.md entry identifies a full folder snapshot. Older backups
+                // with manifest-only skills continue to preserve existing resources.
+                exportFiles().forEach { (path, file) ->
+                    val skill = path.substringBefore('/')
+                    if (skill in archivedSkills && path !in backupFiles) {
+                        Files.delete(file.toPath())
+                        val root = File(directory, skill)
+                        var parent = file.parentFile
+                        while (parent != null && parent != root && parent.delete()) parent = parent.parentFile
+                    }
+                }
+            }
 
             directory.listFiles()
                 // Do not delete a malformed or externally managed skill folder: it may
@@ -78,6 +94,7 @@ class AgentSkillsStore(private val directory: File) {
                 ?.forEach { it.deleteRecursively() }
 
             normalized.values.forEach(::writeSkill)
+            if (backupFiles.isNotEmpty()) restoreBackupFiles(backupFiles)
             // Preserve user-defined order across process restarts without reordering folders.
             val order = File(directory, ORDER_FILE_NAME)
             val temporary = File(directory, ".$ORDER_FILE_NAME.${UUID.randomUUID()}.tmp")
@@ -89,6 +106,19 @@ class AgentSkillsStore(private val directory: File) {
             } finally {
                 temporary.delete()
             }
+        }
+    }
+
+    private fun restoreBackupFiles(files: Map<String, File>) {
+        val base = directory.canonicalFile
+        files.forEach { (path, source) ->
+            val root = File(base, path.substringBefore('/'))
+            val target = File(base, path)
+            require(root.parentFile == base && target != root &&
+                target.toPath().startsWith(root.toPath()) && target.canonicalFile == target) {
+                "Unsafe restored skill path"
+            }
+            source.copyTo(target, overwrite = true)
         }
     }
 
@@ -121,13 +151,13 @@ class AgentSkillsStore(private val directory: File) {
     /** Export complete valid user-skill folders (including optional YAML fields and resources). */
     fun exportFiles(): Map<String, File> = synchronized(lock) {
         val results = linkedMapOf<String, File>()
-        directory.listFiles()?.filter { it.isDirectory && it.name != DEFAULT_AGENT_SKILL_ID &&
+        directory.listFiles()?.filter { it.isDirectory && !Files.isSymbolicLink(it.toPath()) && it.name != DEFAULT_AGENT_SKILL_ID &&
             readSkill(it) != null }?.sortedBy { it.name }?.forEach { root ->
             fun walk(folder: File, relative: String, depth: Int) {
                 check(results.size < MAX_BACKUP_FILES) { "Too many files in Agent Skills backup" }
                 if (depth > MAX_RESOURCE_DEPTH) return
                 folder.listFiles()?.sortedBy { it.name }?.forEach { entry ->
-                    if (java.nio.file.Files.isSymbolicLink(entry.toPath()) ||
+                    if (Files.isSymbolicLink(entry.toPath()) ||
                         entry.name in setOf(".", "..") || '/' in entry.name || '\\' in entry.name) return@forEach
                     val path = if (relative.isEmpty()) entry.name else "$relative/${entry.name}"
                     if (entry.isDirectory) walk(entry, path, depth + 1)

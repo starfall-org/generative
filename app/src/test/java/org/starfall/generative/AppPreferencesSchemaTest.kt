@@ -25,6 +25,8 @@ import org.starfall.generative.integrations.files.AgentSkillsStore
 import org.starfall.generative.shared.model.DEFAULT_AGENT_SKILL_ID
 import org.starfall.generative.shared.model.preferences.AppPreferences
 import org.starfall.generative.database.preferences.AppPreferencesRepository
+import org.starfall.generative.database.preferences.PreferenceKeys
+import org.starfall.generative.database.preferences.dataStore
 import org.starfall.generative.shared.model.preferences.InstructionSelectionMode
 import org.starfall.generative.shared.model.preferences.UNFILED_INSTRUCTION_SCOPE
 import org.starfall.generative.shared.model.ChatFolder
@@ -33,6 +35,39 @@ import org.starfall.generative.shared.model.preferences.SelectedModel
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28])
 class AppPreferencesSchemaTest {
+    @Test
+    fun restoredNumericPreferencesAreNormalizedBeforeBeingStored() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repository = AppPreferencesRepository(context)
+        try {
+            repository.replace(AppPreferences(
+                inputAreaTransparency = 2f,
+                inputAreaBlur = -1f,
+                itemTransparency = -1f,
+                wordWrapColumn = 0,
+                codeBlockMaxLines = 0,
+                messageFontSize = 99,
+                toolRoundLimit = 0,
+                toolCallConcurrentLimit = 99,
+                autoSummaryPercent = 0,
+            ))
+
+            val stored = context.dataStore.data.first()
+            assertEquals(1f, stored[PreferenceKeys.INPUT_AREA_TRANSPARENCY])
+            assertEquals(0f, stored[PreferenceKeys.INPUT_AREA_BLUR])
+            assertEquals(0f, stored[PreferenceKeys.ITEM_TRANSPARENCY])
+            assertEquals(80, stored[PreferenceKeys.WORD_WRAP_COLUMN])
+            assertEquals(1, stored[PreferenceKeys.CODE_BLOCK_MAX_LINES])
+            assertEquals(24, stored[PreferenceKeys.MESSAGE_FONT_SIZE])
+            assertEquals(1, stored[PreferenceKeys.TOOL_ROUND_LIMIT])
+            assertEquals(16, stored[PreferenceKeys.TOOL_CALL_CONCURRENT_LIMIT])
+            assertEquals(50, stored[PreferenceKeys.AUTO_SUMMARY_PERCENT])
+            assertEquals(repository.backupSnapshot(), repository.appPreferencesFlow.first())
+        } finally {
+            repository.replace(AppPreferences())
+        }
+    }
+
     @Test
     fun selectedModelRelationsInstructionsAndSkillsPersistAsTheirOwnGroups() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()

@@ -3,25 +3,15 @@ package org.starfall.generative.features.home.chat.logic.tool
 import org.starfall.generative.integrations.httptools.CustomHttpToolService
 import org.starfall.generative.shared.model.CustomHttpTool
 import org.starfall.generative.shared.model.resolveMediaProfile
-import org.starfall.generative.shared.model.media.ContentApiMediaResult
 import org.starfall.generative.shared.model.media.MediaGenerationMode
-import org.starfall.generative.shared.model.media.modelIndependent
 import org.starfall.generative.features.home.shared.logic.prepareToolResult
-import org.starfall.generative.features.home.shared.logic.ToolSummary
 
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import kotlinx.serialization.json.*
 import java.util.UUID
-import org.starfall.generative.shared.subfeatures.media.logic.mediaInputImageArgument
-import org.starfall.generative.shared.subfeatures.media.logic.mediaInputImageUrlArgument
-import org.starfall.generative.shared.subfeatures.media.logic.mediaInputImagesArgument
-import org.starfall.generative.shared.subfeatures.media.logic.mediaInputVideoArgument
-import org.starfall.generative.shared.subfeatures.media.logic.mediaInputVideoUrlArgument
 import org.starfall.generative.shared.subfeatures.media.logic.mediaToolSchema
-import org.starfall.generative.shared.subfeatures.media.logic.configuredMediaOptions
 import org.starfall.generative.shared.subfeatures.media.logic.effectiveMediaDisabledParams
-import org.starfall.generative.shared.helpers.media.imagePreviewAspectRatio
 import org.starfall.generative.shared.subfeatures.media.logic.toolAttachmentReferences
 import org.starfall.generative.integrations.mcp.McpService
 import org.starfall.generative.integrations.mcp.McpSession
@@ -30,18 +20,7 @@ import org.starfall.generative.integrations.remote.RemoteMachineService
 import org.starfall.generative.integrations.modelapis.AiService
 import org.starfall.generative.shared.model.ChatRole
 import org.starfall.generative.shared.model.McpInfo
-import org.starfall.generative.shared.model.REMOTE_TOOL_DISCONNECT
-import org.starfall.generative.shared.model.REMOTE_TOOL_CLOSE_TERMINAL
-import org.starfall.generative.shared.model.REMOTE_TOOL_START_MACHINE
-import org.starfall.generative.shared.model.REMOTE_TOOL_UPDATE_IP
-import org.starfall.generative.shared.model.REMOTE_TOOL_LIST_TERMINAL
-import org.starfall.generative.shared.model.REMOTE_TOOL_READ_TERMINAL
-import org.starfall.generative.shared.model.REMOTE_TOOL_OPEN_TERMINAL
 import org.starfall.generative.features.home.shared.logic.RemoteWorkspaceTools
-import org.starfall.generative.shared.model.REMOTE_TOOL_SET_WORKSPACE
-import org.starfall.generative.shared.model.REMOTE_TOOL_EXECUTE
-import org.starfall.generative.shared.model.RemoteMachine
-import org.starfall.generative.shared.model.RemoteMachineType
 import org.starfall.generative.shared.model.AgentSkill
 import org.starfall.generative.shared.model.DEFAULT_AGENT_SKILL_ID
 import org.starfall.generative.shared.model.StoredMessage
@@ -81,44 +60,6 @@ import org.starfall.generative.features.home.shared.logic.ToolMediaGenerationSer
 import org.starfall.generative.features.home.shared.logic.ToolRequestService
 import org.starfall.generative.features.home.shared.logic.ToolMessageHistory
 import org.starfall.generative.integrations.modelapis.ToolJsonFileStore
-
-private fun sentFileNames(result: JsonObject): List<String> {
-    val listed = (result["files"] as? JsonArray).orEmpty().mapNotNull { value ->
-        when (value) {
-            is JsonObject -> value.text("uri")
-            is JsonPrimitive -> value.content
-            else -> null
-        }.orEmpty().removePrefix("tool-file:").takeIf { it.isNotBlank() }
-    }
-    val legacy = result.text("uri").removePrefix("tool-file:").takeIf { it.isNotBlank() }
-    return (listed + legacy.orEmpty()).distinct()
-}
-
-/** Resolve the preview shape from the same saved defaults and per-call overrides as the request.
- * Store it on the running activity so a subsequent settings change cannot resize the tile. */
-internal fun imageToolPreviewRatio(
-    rawArguments: String,
-    toolSettings: ToolSettings,
-    providers: List<ModelProvider>
-): Float? {
-    val args = runCatching { Json.parseToJsonElement(rawArguments) as? JsonObject }.getOrNull() ?: obj()
-    val config = toolSettings.system["generate_image"] ?: return imagePreviewAspectRatio(args)
-    val provider = providers.firstOrNull { it.id == config.providerId }
-    val profile = toolSettings.resolveMediaProfile(false, provider?.config?.modelConfigs?.get(config.modelId))
-    if (provider == null && !profile.modelIndependent) return imagePreviewAspectRatio(args)
-    val defaults = if (profile.id == org.starfall.generative.shared.model.media.DEFAULT_IMAGE_GEN_PROFILE_ID &&
-        profile.options.isEmpty()) config.imageOptions else profile.options
-    val effective = if (profile.mode == MediaGenerationMode.DEFAULT) {
-        configuredMediaOptions("generate_image", requireNotNull(provider), config.modelId, defaults, args,
-            effectiveMediaDisabledParams(profile, "generate_image", config.disabledParams))
-    } else defaults
-    return imagePreviewAspectRatio(effective) ?: if (profile.mode == MediaGenerationMode.CUSTOM) {
-        profile.chain.steps.firstNotNullOfOrNull { step ->
-            runCatching { Json.parseToJsonElement(step.body) as? JsonObject }.getOrNull()
-                ?.let(::imagePreviewAspectRatio)
-        }
-    } else null
-}
 
 /**
  * User-visible status labels for tool activity. English defaults keep plain text for callers
@@ -190,7 +131,8 @@ class ToolChatViewModel internal constructor(
         providers: List<ModelProvider>,
         settings: () -> ToolSettings,
         maxToolRounds: () -> Int? = { null },
-        takePendingMessage: () -> StoredMessage? = { null },
+        pendingMessage: () -> StoredMessage? = { null },
+        consumePendingMessage: (StoredMessage) -> Boolean = { false },
         mcpAttachmentSettings: () -> McpAttachmentSettings = { McpAttachmentSettings() },
         createSkillRequested: Boolean = false,
         remoteWorkspaces: () -> Map<String, String> = { emptyMap() },
@@ -275,44 +217,7 @@ class ToolChatViewModel internal constructor(
             tools += httpCatalog.filter { it.enabled }.map { it.definition() }
             searchable += httpCatalog.map { SearchableTool(it.definition().name, it.enabled) }
 
-            configuredMachines.forEach { machine ->
-                    machine.supportedToolNames()
-                        .filter { toolName -> remoteMachineToolEnabled(settings(), machine, toolName) }
-                        .forEach { toolName ->
-                        tools += ToolDefinition(
-                            name = remoteToolName(machine, toolName),
-                            description = when (toolName) {
-                                REMOTE_TOOL_START_MACHINE ->
-                                    "Start the Google Cloud Shell environment of the remote machine '${machine.name}' before using it."
-                                REMOTE_TOOL_DISCONNECT ->
-                                    "Close every terminal and the SSH connection to the remote machine '${machine.name}'."
-                                REMOTE_TOOL_SET_WORKSPACE ->
-                                    "Set the working directory for execute and new AI terminals on '${machine.name}' in this chat. " +
-                                        "Supply an absolute path, or omit all parameters to clear the workspace. " +
-                                        "The directory must already exist when executing commands. " +
-                                        "Current workspace: ${workspaceTools.workspace(machine.id) ?: "not set"}."
-                                REMOTE_TOOL_OPEN_TERMINAL ->
-                                    "Open a new interactive terminal on '${machine.name}' in this chat's workspace, if set, and return its terminal_id."
-                                REMOTE_TOOL_CLOSE_TERMINAL ->
-                                    "Close one terminal on '${machine.name}'. If terminal_id is omitted, close the newest terminal."
-                                REMOTE_TOOL_LIST_TERMINAL ->
-                                    "List interactive terminals currently open on '${machine.name}'."
-                                REMOTE_TOOL_READ_TERMINAL ->
-                                    "Read the latest lines of output from an existing interactive terminal on '${machine.name}'. " +
-                                        "Specify lines (1-1000); optionally supply terminal_id, otherwise use the newest terminal. " +
-                                        "This does not execute a command or consume terminal output."
-                                REMOTE_TOOL_UPDATE_IP ->
-                                    "Refresh the SSH endpoint of the Google Cloud Shell remote machine '${machine.name}'. Use only after connecting to this machine reports an error."
-                                else ->
-                                    "Execute a command on an already open terminal on '${machine.name}' (${machine.type.label()}). " +
-                                        "If terminal_id is omitted, use the newest terminal. Return concise commands and inspect the result."
-                            },
-                            schema = remoteToolSchema(toolName),
-                            originalName = toolName,
-                            remoteMachineId = machine.id
-                        )
-                    }
-                }
+            tools += remoteToolDefinitions(configuredMachines, settings, workspaceTools)
 
             searchable += listOf(
                 SearchableTool("generate_image", settings().system["generate_image"]?.enabled == true),
@@ -408,77 +313,20 @@ class ToolChatViewModel internal constructor(
             // switches on as soon as the current turn makes a tool call (see below).
             var sendThinkingContent = passbackConfig.sendsThinkingBack(messages.hasToolCalls())
             val importedAttachments = mutableMapOf<String, String>()
-            val attachmentReferences = messages.filter { it.role == ChatRole.USER }.flatMap { it.files }
-            if (attachmentReferences.isNotEmpty()) send(GenerationEvent.PreparingAttachments(true))
-            val preparedAttachments = aiService.prepareAttachments(selectedProvider, model, attachmentReferences)
-            if (attachmentReferences.isNotEmpty()) send(GenerationEvent.PreparingAttachments(false))
-            // Rebuild which MCP tools are attached: connect keeps an MCP available for a few user messages, and using it extends that.
-            val serverByWireName = tools.mapNotNull { tool -> tool.serverId?.let { tool.name to it } }.toMap()
-            messages.forEach { message ->
-                if (message.role == ChatRole.USER) mcpAttachments.startUserTurn()
-                else if (mcpAttachments.active) message.activeVersion.toolActivity.forEach { activity ->
-                    if (activity.wireName == CONNECT_MCPS_TOOL_NAME && activity.status == "success") {
-                        activity.arguments.textOrNull()
-                            ?.let { raw -> runCatching { toolArguments(JsonPrimitive(raw)) }.getOrNull() }
-                            ?.let(mcpAttachments::replayLoad)
-                    } else serverByWireName[activity.wireName]?.let(mcpAttachments::markUsed)
-                }
-                val activities = if (message.role == ChatRole.MODEL) {
-                    // Connection handshakes are transport state, not conversation.
-                    // With Send File off, earlier send_file calls are dropped too so the model never sees the tool.
-                    message.activeVersion.toolActivity.filterNot {
-                        it.name.endsWith(": connect") ||
-                            (!settings().sendFileEnabled && it.wireName == SEND_FILE_TOOL_NAME) ||
-                            // On-demand MCP tools are per generation, so earlier list/connect calls must not be replayed.
-                            it.wireName in mcpDynamicToolNames ||
-                            // Search discovery is per-turn; never replay searches into another task.
-                            it.wireName == AGENT_SKILLS_SEARCH_TOOL_NAME ||
-                            // A prior skill call is not permission to offer or replay skill
-                            // tools for an unrelated new user request.
-                            ((it.wireName == ACTIVATE_SKILL_TOOL_NAME ||
-                                it.wireName == READ_SKILL_RESOURCE_TOOL_NAME) &&
-                                it.nameArgument().let { argumentName ->
-                                    skills.none { skill -> skill.name == argumentName }
-                                }) ||
-                            (it.wireName == CREATE_SKILL_TOOL_NAME && !createSkillRequested)
-                    }
-                } else emptyList()
-                val replay = replayToolActivities(message.content, activities, http.requireFiles())
-                val attachments = if (message.files.isEmpty()) JsonArray(emptyList()) else
-                    aiService.toolAttachments(message, http.requireFiles(), importedAttachments, preparedAttachments)
-                val tail = replay.trailingContent + toolAttachmentReferences(attachments)
-                val wireMessages = replay.messages.toMutableList()
-                // A stopped reply with no answer text and no tool calls would be an empty assistant message, which providers reject.
-                val emptyModelReply = message.role == ChatRole.MODEL && replay.messages.isEmpty() && tail.isBlank()
-                if ((replay.messages.isEmpty() && !emptyModelReply) || tail.isNotBlank()) {
-                    val baseMessage = obj(
-                        "role" to str(if (message.role == ChatRole.MODEL) "assistant" else "user"),
-                        "content" to str(tail)
-                    )
-                    wireMessages += if (message.files.isEmpty()) baseMessage else
-                        JsonObject(baseMessage + ("_attachments" to attachments))
-                }
-                val reasoning = message.reasoningContent?.takeIf {
-                    sendThinkingContent && message.role == ChatRole.MODEL && it.isNotBlank()
-                }
-                val lastAssistant = wireMessages.indexOfLast { it.text("role") == "assistant" }
-                if (reasoning != null && lastAssistant >= 0) {
-                    var wireMessage = JsonObject(wireMessages[lastAssistant] + ("reasoning_content" to str(reasoning)))
-                    message.reasoningSignature?.takeIf { it.isNotBlank() }?.let { signature ->
-                        wireMessage = JsonObject(wireMessage + ("reasoning_signature" to str(signature)))
-                    }
-                    wireMessages[lastAssistant] = wireMessage
-                }
-                history += wireMessages
-            }
+            restoreToolTurnHistory(aiService, http, selectedProvider, model, messages, tools,
+                mcpAttachments, settings, skills, createSkillRequested, sendThinkingContent,
+                importedAttachments, history) { send(it) }
 
-            suspend fun appendUserMessage(message: StoredMessage) {
+            suspend fun prepareUserMessage(message: StoredMessage): JsonObject {
                 if (message.files.isNotEmpty()) send(GenerationEvent.PreparingAttachments(true))
-                val queuedPrepared = aiService.prepareAttachments(selectedProvider, model, message.files)
-                if (message.files.isNotEmpty()) send(GenerationEvent.PreparingAttachments(false))
-                val attachments = if (message.files.isEmpty()) JsonArray(emptyList()) else
-                    aiService.toolAttachments(message, http.requireFiles(), importedAttachments, queuedPrepared)
-                history += obj(
+                val attachments = try {
+                    val queuedPrepared = aiService.prepareAttachments(selectedProvider, model, message.files)
+                    if (message.files.isEmpty()) JsonArray(emptyList()) else
+                        aiService.toolAttachments(message, http.requireFiles(), importedAttachments, queuedPrepared)
+                } finally {
+                    if (message.files.isNotEmpty()) send(GenerationEvent.PreparingAttachments(false))
+                }
+                return obj(
                     "role" to str("user"),
                     "content" to str(message.content + toolAttachmentReferences(attachments))
                 ).let { base ->
@@ -672,58 +520,8 @@ class ToolChatViewModel internal constructor(
                         } else if (name == SEND_FILE_TOOL_NAME) {
                             check(settings().sendFileEnabled) { "Send File tool disabled" }
                             fileSender.execute(args)
-                        } else if (name == "generate_music") {
-                            val cfg = settings().system[name] ?: error("Music tool is not configured")
-                            check(cfg.enabled) { "Music tool disabled" }
-                            val profile = cfg.activeMusicRequestProfile ?: error("Select a valid Custom music profile")
-                            mediaGeneration.executeMusicTool(profile, args.text("prompt"))
                         } else {
-                            val cfg = settings().system[name] ?: error("System tool is not configured")
-                            check(cfg.enabled) { "System tool disabled" }
-                            val configuredProvider = providers.find { it.id == cfg.providerId }
-                            val mediaModel = configuredProvider?.config?.modelConfigs?.get(cfg.modelId)
-                            val profile = settings().resolveMediaProfile(name == "generate_video", mediaModel)
-                            val independent = profile.modelIndependent
-                            val mediaProvider = if (independent) null else aiService.resolveProvider(
-                                configuredProvider ?: error("Select a provider for this system tool")
-                            )
-                            val kind = if (name == "generate_image") ModelType.IMAGE_GENERATION
-                                else ModelType.VIDEO_GENERATION
-                            if (!independent) {
-                                val selected = requireNotNull(mediaProvider)
-                                check(selected.config.modelConfigs[cfg.modelId]?.modelType == kind &&
-                                    selected.config.modelIds?.contains(cfg.modelId) != false
-                                ) { "Select an available media model in Feature Tools" }
-                            }
-                            val generationMode = profile.mode
-                             val builtIn = profile.id == org.starfall.generative.shared.model.media.defaultMediaProfile(name == "generate_video").id
-                             val effectiveDisabled = org.starfall.generative.shared.subfeatures.media.logic.effectiveMediaDisabledParams(
-                                 profile, name, cfg.disabledParams
-                             )
-                             val effectiveOptions = if (builtIn && profile.options.isEmpty()) {
-                                 if (name == "generate_image") cfg.imageOptions else cfg.videoOptions
-                             } else profile.options
-                            mediaGeneration.executeConfiguredTool(
-                                name = name,
-                                provider = mediaProvider,
-                                model = if (independent) "" else cfg.modelId,
-                                prompt = args.text("prompt"),
-                                imageOptions = if (independent) effectiveOptions else configuredMediaOptions(
-                                    name, requireNotNull(mediaProvider), cfg.modelId,
-                                    if (name == "generate_image") effectiveOptions else cfg.imageOptions, args, effectiveDisabled
-                                ),
-                                inputImage = if ("input_image" in effectiveDisabled) null else mediaInputImageArgument(args),
-                                inputImages = if ("input_images" in effectiveDisabled) emptyList() else mediaInputImagesArgument(args),
-                                videoOptions = if (independent) effectiveOptions else configuredMediaOptions(
-                                    name, requireNotNull(mediaProvider), cfg.modelId,
-                                    if (name == "generate_video") effectiveOptions else cfg.videoOptions, args, effectiveDisabled
-                                ),
-                                inputImageUrl = if ("input_image_url" in effectiveDisabled) null else mediaInputImageUrlArgument(args),
-                                inputVideo = if ("input_video" in effectiveDisabled) null else mediaInputVideoArgument(args),
-                                inputVideoUrl = if ("input_video_url" in effectiveDisabled) null else mediaInputVideoUrlArgument(args),
-                                 generationMode = generationMode,
-                                 requestChain = if (generationMode == MediaGenerationMode.CUSTOM) profile.chain else null
-                            )
+                            mediaGeneration.executeSystemMediaTool(name, args, settings, providers)
                         }
 
                         val isError = (result["isError"] as? JsonPrimitive)?.booleanOrNull == true
@@ -822,9 +620,13 @@ class ToolChatViewModel internal constructor(
                     limit == null || round < limit
                 }
                 if (canStartAnotherRound) {
-                    takePendingMessage()?.let { pending ->
-                        appendUserMessage(pending)
-                        send(GenerationEvent.UserMessage(pending.copy(isQueued = false)))
+                    pendingMessage()?.let { pending ->
+                        val prepared = prepareUserMessage(pending)
+                        val accepted = kotlinx.coroutines.CompletableDeferred<Boolean>()
+                        send(GenerationEvent.UserMessage(pending) {
+                            consumePendingMessage(pending).also { accepted.complete(it) }
+                        })
+                        if (accepted.await()) history += prepared
                     }
                 }
             }
@@ -833,88 +635,5 @@ class ToolChatViewModel internal constructor(
             try { sessions.values.forEach { it.close() } } finally { toolJsonStore?.close() }
         }
     }.flowOn(Dispatchers.IO)
-
-    /**
-     * Tool names are visible to the model, so they use the machine name the user sees in the app
-     * rather than its internal id, which stays in [ToolDefinition.remoteMachineId] for dispatch only.
-     * Same-named machines are told apart later by withUniqueWireNames (name_2, name_3...).
-     */
-    private fun remoteToolName(machine: RemoteMachine, tool: String): String {
-        val readable = java.text.Normalizer.normalize(machine.name, java.text.Normalizer.Form.NFD)
-            .replace(Regex("\\p{M}+"), "")
-            .replace('đ', 'd').replace('Đ', 'D')
-            .replace(Regex("[^A-Za-z0-9_]+"), "_")
-            .trim('_')
-            .ifBlank { "unnamed" }
-        val prefix = "machine_"
-        val suffix = "_$tool"
-        return prefix + readable.take((64 - prefix.length - suffix.length).coerceAtLeast(1)) + suffix
-    }
-
-    private fun RemoteMachineType.label(): String = when (this) {
-        RemoteMachineType.SSH -> "SSH"
-        RemoteMachineType.GCLOUD_SHELL -> "Google Cloud Shell"
-    }
-
-    private fun remoteToolSchema(tool: String): JsonObject = when (tool) {
-        REMOTE_TOOL_START_MACHINE, REMOTE_TOOL_UPDATE_IP, REMOTE_TOOL_OPEN_TERMINAL, REMOTE_TOOL_LIST_TERMINAL, REMOTE_TOOL_DISCONNECT -> buildJsonObject {
-            put("type", "object")
-            put("properties", buildJsonObject { })
-        }
-        REMOTE_TOOL_SET_WORKSPACE -> buildJsonObject {
-            put("type", "object")
-            put("properties", buildJsonObject {
-                put("path", buildJsonObject {
-                    put("type", "string")
-                    put("description", "Absolute remote directory for this chat. Omit to clear the workspace.")
-                })
-            })
-        }
-        REMOTE_TOOL_CLOSE_TERMINAL -> buildJsonObject {
-            put("type", "object")
-            put("properties", buildJsonObject {
-                put("terminal_id", buildJsonObject {
-                    put("type", "string")
-                    put("description", "Optional terminal ID. Without it, close the newest terminal.")
-                })
-            })
-        }
-        REMOTE_TOOL_READ_TERMINAL -> buildJsonObject {
-            put("type", "object")
-            put("properties", buildJsonObject {
-                put("lines", buildJsonObject {
-                    put("type", "integer")
-                    put("description", "Number of latest output lines to read, between 1 and 1000")
-                    put("minimum", 1)
-                    put("maximum", 1000)
-                })
-                put("terminal_id", buildJsonObject {
-                    put("type", "string")
-                    put("description", "Optional open terminal ID. Without it, use the newest terminal.")
-                })
-            })
-            put("required", JsonArray(listOf(JsonPrimitive("lines"))))
-        }
-        REMOTE_TOOL_EXECUTE -> buildJsonObject {
-            put("type", "object")
-            put("properties", buildJsonObject {
-                put("command", buildJsonObject {
-                    put("type", "string")
-                    put("description", "The shell command to run on the remote machine")
-                })
-                put("timeout_seconds", buildJsonObject {
-                    put("type", "integer")
-                    put("description", "Optional timeout in seconds, from 1 to 600")
-                })
-                put("terminal_id", buildJsonObject {
-                    put("type", "string")
-                    put("description", "Optional open terminal ID. Without it, use the newest terminal.")
-                })
-            })
-            put("required", JsonArray(listOf(JsonPrimitive("command"))))
-        }
-        else -> error("Unknown Remote Machine tool: $tool")
-    }
-
 
 }

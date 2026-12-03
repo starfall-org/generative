@@ -2,9 +2,10 @@ package org.starfall.generative.integrations.remote
 
 import android.content.Context
 import android.net.Uri
-import android.system.Os
 import com.jcraft.jsch.JSch
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.attribute.PosixFilePermission
 import java.util.Base64
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
@@ -24,7 +25,8 @@ import org.starfall.generative.shared.model.RemoteMachine
 internal fun ensureManagedIdentityPermissions(filesDir: File, file: File) {
     val identityDirectory = File(filesDir, "remote-machines/identities").canonicalFile
     if (file.canonicalFile.parentFile == identityDirectory) {
-        Os.chmod(file.absolutePath, 0b110_000_000) // owner read + write, no group/other access
+        Files.setPosixFilePermissions(file.toPath(),
+            setOf(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE))
     }
 }
 

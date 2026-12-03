@@ -45,7 +45,8 @@ class ConversationMinimapSideBarTest {
     @get:Rule val compose = createComposeRule()
 
     private fun turns(count: Int) = (0 until count).map {
-        StoredMessage("m$it", if (it % 2 == 0) ChatRole.USER else ChatRole.MODEL,
+        // Each fixture row is one turn, matching the production LazyColumn's item indices.
+        StoredMessage("m$it", ChatRole.USER,
             listOf(MessageVersion(content = "Message $it\n".repeat(20))))
     }
 
@@ -189,6 +190,7 @@ class ConversationMinimapSideBarTest {
             }
         } }
         compose.runOnIdle { minimap.isOpen = true }
+        compose.onNodeWithTag("chat-minimap-thumb").assertIsDisplayed()
         compose.mainClock.autoAdvance = false
         compose.onNodeWithTag("chat-minimap-thumb").performTouchInput {
             down(center)
@@ -197,8 +199,13 @@ class ConversationMinimapSideBarTest {
         compose.mainClock.advanceTimeBy(5_000)
         assertTrue(minimap.isInteracting)
         assertTrue(minimap.isOpen)
-        compose.onNodeWithTag("chat-minimap-thumb").performTouchInput { up() }
-        compose.mainClock.advanceTimeBy(3_000)
+        compose.onRoot().performTouchInput {
+            advanceEventTime(5_000)
+            up()
+        }
+        compose.waitForIdle()
+        compose.runOnIdle { assertFalse("Releasing the pointer ends the drag", minimap.isInteracting) }
+        compose.mainClock.advanceTimeUntil(timeoutMillis = 4_000) { !minimap.isOpen }
         assertFalse(minimap.isOpen)
     }
 

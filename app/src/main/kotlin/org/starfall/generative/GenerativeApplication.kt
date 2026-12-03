@@ -8,7 +8,11 @@ import android.content.ComponentCallbacks2
 import android.content.res.Configuration
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import org.starfall.generative.appwiring.AppContainer
 import org.starfall.generative.database.room.AppDatabase
@@ -23,6 +27,8 @@ import org.starfall.generative.shared.subfeatures.auth.logic.OAuthReturnIntentPr
 import java.io.File
 import org.starfall.generative.features.home.chat.ui.ChatRenderCaches
 import org.starfall.generative.shared.model.ToolPayloadCache
+
+internal enum class StartupRecovery { READY, RECOVERING, FAILED }
 
 class GenerativeApplication : Application(), ApplicationPreferencesOwner, RemoteMachineServiceOwner, OAuthRecordStorageOwner,
     OAuthReturnIntentProvider, coil3.SingletonImageLoader.Factory {
@@ -48,6 +54,9 @@ class GenerativeApplication : Application(), ApplicationPreferencesOwner, Remote
         CrashReportStore(File(filesDir, "last_crash.json"), "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
     }
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val mutableStartupRecovery = MutableStateFlow(StartupRecovery.READY)
+    internal val startupRecovery = mutableStartupRecovery.asStateFlow()
+    private var startupJob: Job? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -71,6 +80,24 @@ class GenerativeApplication : Application(), ApplicationPreferencesOwner, Remote
             }
             override fun onConfigurationChanged(newConfig: Configuration) = Unit
         })
-        applicationScope.launch { container.defaultDataInitializer.initialize() }
+        recoverAndInitialize()
+    }
+
+    internal fun recoverAndInitialize() {
+        if (startupJob?.isActive == true) return
+        if (container.appDataTransfer.hasPendingRecovery) mutableStartupRecovery.value = StartupRecovery.RECOVERING
+        startupJob = applicationScope.launch {
+            try {
+                container.appDataTransfer.recoverInterruptedRestore()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                android.util.Log.e("AppDataRecovery", "Backup recovery failed", error)
+                mutableStartupRecovery.value = StartupRecovery.FAILED
+                return@launch
+            }
+            mutableStartupRecovery.value = StartupRecovery.READY
+            container.initializeLocalData()
+        }
     }
 }

@@ -15,7 +15,6 @@ import org.junit.Test
 import org.starfall.generative.integrations.generativeserver.GenerativeServerSshTransport
 import org.starfall.generative.integrations.remote.ActivePortForwards
 import org.starfall.generative.integrations.remote.RemoteMachineConnectionManager
-import org.starfall.generative.integrations.remote.RemoteExecStream
 import org.starfall.generative.shared.model.RemoteMachine
 
 class RuntimeSshLeaseTest {
@@ -44,19 +43,11 @@ class RuntimeSshLeaseTest {
 
     @Test fun pairingClosesTheSshSessionAfterReadingTheResponse() = runBlocking {
         val response = """{"protocol":5,"client_id":"owner","secret":"test","fingerprint":"server","transport":"tcp"}"""
-        val session = TestSession(response.toByteArray())
+        val session = TestSession("generative-cli-ready\n$response".toByteArray())
         val manager = manager(session)
         val machine = RemoteMachine("pairing", "Pairing")
 
-        val paired = GenerativeServerSshTransport.pairUsing { command ->
-            if (command.contains("install.sh")) {
-                RemoteExecStream(
-                    ByteArrayInputStream("generative-cli-ready\n".toByteArray()), ByteArrayOutputStream()
-                ) {}
-            } else {
-                manager.openExecStream(machine, command)
-            }
-        }
+        val paired = GenerativeServerSshTransport.pairUsing { command -> manager.openExecStream(machine, command) }
 
         assertEquals("owner", paired.identity.clientId)
         withTimeout(5000) { session.disconnected.await() }

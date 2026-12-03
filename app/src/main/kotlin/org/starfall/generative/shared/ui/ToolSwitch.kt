@@ -11,6 +11,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.unit.dp
+import org.starfall.generative.shared.ui.inputs.hapticChange
 
 @Composable
 fun ToolSwitch(label: String, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
@@ -19,6 +20,6 @@ fun ToolSwitch(label: String, checked: Boolean, enabled: Boolean = true, onChang
         verticalAlignment=Alignment.CenterVertically
     ) {
         Text(label,Modifier.weight(1f).padding(end=8.dp))
-        Switch(checked=checked,onCheckedChange=onChange,enabled=enabled)
+        Switch(checked=checked,onCheckedChange=hapticChange(onChange),enabled=enabled)
     }
 }

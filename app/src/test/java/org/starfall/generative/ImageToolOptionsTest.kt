@@ -7,6 +7,9 @@ import kotlinx.serialization.json.*
 import okhttp3.mockwebserver.*
 import org.junit.Assert.*
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import org.starfall.generative.shared.model.*
 import org.starfall.generative.integrations.media.*
 import org.starfall.generative.shared.helpers.media.*
@@ -18,6 +21,8 @@ import java.nio.file.Files
 import org.starfall.generative.shared.model.api.ModelApiType
 import org.starfall.generative.shared.model.provider.ModelProvider
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [28])
 class ImageToolOptionsTest {
     @Test fun settingsSurviveSerializationAndRemainSeparateForEachModel() {
         val legacy = Json.decodeFromString<SystemToolConfig>("""{"enabled":true,"providerId":"p","modelId":"a"}""")

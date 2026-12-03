@@ -18,4 +18,7 @@ data class ServerConnectionEntity(
     @ColumnInfo(defaultValue = "'http'") val transport: String = "http",
     @ColumnInfo(defaultValue = "''") val sshMachineId: String = "",
     @ColumnInfo(defaultValue = "0") val allowLocalProviders: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val allowLocalMcpConnectors: Boolean = false,
+    @ColumnInfo(defaultValue = "''") val dataTransport: String = "",
+    @ColumnInfo(defaultValue = "''") val tcpEndpoint: String = "",
 )

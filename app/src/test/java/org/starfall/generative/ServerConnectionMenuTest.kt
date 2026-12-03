@@ -3,6 +3,9 @@ package org.starfall.generative
 import android.content.Context
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performScrollTo
@@ -20,7 +23,7 @@ import org.robolectric.annotation.Config
 import org.starfall.generative.database.repositories.ServerConnectionRepository
 import org.starfall.generative.database.room.AppDatabase
 import org.starfall.generative.features.serverconnection.logic.ServerConnections
-import org.starfall.generative.features.serverconnection.ui.ServerConnectionsScreen
+import org.starfall.generative.features.serverconnection.ui.ServerRuntimeScreen
 import org.starfall.generative.integrations.opencode.OpenCodeCredentials
 
 @RunWith(RobolectricTestRunner::class)
@@ -40,7 +43,7 @@ class ServerConnectionMenuTest {
             val opened = mutableListOf<String>()
             compose.setScreenContent {
                 MaterialTheme {
-                    ServerConnectionsScreen(service, onProviders = { opened += "providers:$it" },
+                    ServerRuntimeScreen(service, onProviders = { opened += "providers:$it" },
                         onMcp = { opened += "mcp:$it" }, onBack = {})
                 }
             }
@@ -60,11 +63,14 @@ class ServerConnectionMenuTest {
             compose.onNodeWithText("Model Providers").assertDoesNotExist()
             compose.onNodeWithText("Open Model Providers").performScrollTo().performClick()
             compose.onNodeWithText("Open MCP").performScrollTo().performClick()
-            compose.onNodeWithText("MCP").performScrollTo().performClick()
+            compose.onNodeWithText("Import MCP").performScrollTo().performClick()
             compose.waitUntil(10_000) {
                 compose.onAllNodesWithText("No items").fetchSemanticsNodes().isNotEmpty()
             }
-            compose.onNodeWithText("The selected connection and credentials will be copied to OpenCode until it restarts.")
+            compose.onNode(
+                hasText("The selected connection and credentials will be copied to OpenCode until it restarts.") and
+                    hasAnyAncestor(hasTestTag("app-bottom-sheet"))
+            )
                 .assertExists()
             assertEquals(listOf("providers:two", "mcp:two", "providers:two", "mcp:two"), opened)
         } finally { db.close() }

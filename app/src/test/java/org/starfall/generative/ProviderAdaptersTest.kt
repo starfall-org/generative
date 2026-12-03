@@ -41,7 +41,7 @@ class ProviderAdaptersTest {
         auth = Authorization(key = key))
 
     private fun sse(data: String) = MockResponse().setHeader("Content-Type", "text/event-stream").setBody(data)
-    private fun openAiResponse(text: String) = sse("data: {\"id\":\"chat-test\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"custom-model\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"$text\"}}]}\n\ndata: [DONE]\n\n")
+    private fun openAiResponse(text: String) = sse("data: {\"id\":\"chat-test\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"custom-model\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"$text\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
 
     @Test fun unversionedProviderBaseIsUsedAsEntered() = runBlocking {
         MockWebServer().use { server ->
@@ -49,7 +49,7 @@ class ProviderAdaptersTest {
             val anthropic = provider(server, ModelApiType.ANTHROPIC).copy(baseUrl = server.url("/gateway").toString())
             adapters.streamAnthropic(anthropic, "claude", messages, "", null, null, 50).toList()
             assertEquals("/gateway/messages", server.takeRequest(5, TimeUnit.SECONDS)!!.requestUrl!!.encodedPath)
-            server.enqueue(sse("data: {\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"hello\"}]}}]}\n\n"))
+            server.enqueue(sse("data: {\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"hello\"}]},\"finishReason\":\"STOP\"}]}\n\n"))
             val google = provider(server, ModelApiType.GOOGLE).copy(baseUrl = server.url("/gateway").toString())
             adapters.streamGoogle(google, "gemini", messages, "", null, null, 50).toList()
             assertEquals("/gateway/models/gemini:streamGenerateContent", server.takeRequest(5, TimeUnit.SECONDS)!!.requestUrl!!.encodedPath)
@@ -81,6 +81,29 @@ class ProviderAdaptersTest {
                 assertTrue(request.body.readUtf8().contains("custom-model"))
             }
         } }
+    }
+
+    @Test fun openAiChatUsesTheConfiguredAuthenticatedHttpProxy() = runBlocking {
+        MockWebServer().use { origin ->
+            MockWebServer().use { proxy ->
+                origin.enqueue(openAiResponse("direct"))
+                proxy.enqueue(MockResponse().setResponseCode(407).setHeader("Proxy-Authenticate", "Basic realm=\"fixture\""))
+                proxy.enqueue(openAiResponse("proxied"))
+                val configured = provider(origin, ModelApiType.OPENAI).copy(
+                    config = org.starfall.generative.shared.model.provider.ProviderConfiguration(httpProxy = mapOf(
+                        "host" to proxy.hostName, "port" to proxy.port.toString(),
+                        "username" to "fixture-user", "password" to "fixture-password"
+                    ))
+                )
+                val result = adapters.streamOpenAi(configured, "custom", messages, "", null, null, 50).toList()
+                assertEquals("proxied", result.filterIsInstance<GenerationEvent.Text>().joinToString("") { it.text })
+                assertEquals(0, origin.requestCount)
+                assertNull(proxy.takeRequest(5, TimeUnit.SECONDS)!!.getHeader("Proxy-Authorization"))
+                val authenticated = proxy.takeRequest(5, TimeUnit.SECONDS)!!
+                assertEquals(okhttp3.Credentials.basic("fixture-user", "fixture-password"),
+                    authenticated.getHeader("Proxy-Authorization"))
+            }
+        }
     }
 
     @Test fun queryAuthDoesNotInventBearerCredentials() = runBlocking {
@@ -210,7 +233,7 @@ class ProviderAdaptersTest {
 
     @Test fun googlePreservesApiVersionAndCustomAuth() = runBlocking {
         MockWebServer().use { server ->
-            server.enqueue(sse("data: {\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"hello\"}]}}]}\n\n"))
+            server.enqueue(sse("data: {\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"hello\"}]},\"finishReason\":\"STOP\"}]}\n\n"))
             val provider = provider(server, ModelApiType.GOOGLE).copy(auth = Authorization(AuthMethod.CUSTOM_HEADER, "X-Gateway-Key", "secret"))
             assertEquals("hello", adapters.streamGoogle(provider, "models/custom-gemini", messages, "", null, null, 50)
                 .toList().filterIsInstance<GenerationEvent.Text>().joinToString("") { it.text })

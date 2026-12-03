@@ -9,18 +9,19 @@ import kotlinx.coroutines.withContext
 internal object MarkdownRenderWork {
     private val permit = Semaphore(1)
 
-    suspend fun <T> run(work: suspend () -> T): T = permit.withPermit {
-        withContext(Dispatchers.Default) { work() }
+    suspend fun <T> run(work: suspend () -> T): T = withContext(Dispatchers.Default) {
+        // Release the permit before resuming the caller, whose UI dispatcher may be paused.
+        permit.withPermit { work() }
     }
 
     /**
      * Speculative preparation must never enqueue ahead of visible Markdown or TeX.
      * A cache miss is harmless here: the visible renderer can prepare on demand.
      */
-    suspend fun <T : Any> trySpeculative(work: suspend () -> T): T? {
-        if (!permit.tryAcquire()) return null
-        return try {
-            withContext(Dispatchers.Default) { work() }
+    suspend fun <T : Any> trySpeculative(work: suspend () -> T): T? = withContext(Dispatchers.Default) {
+        if (!permit.tryAcquire()) return@withContext null
+        try {
+            work()
         } finally {
             permit.release()
         }

@@ -27,7 +27,7 @@ import org.starfall.generative.shared.model.remote.RemoteTerminalSession
 import org.starfall.generative.shared.model.remote.RuntimeTerminalEntry
 import org.starfall.generative.shared.model.remote.RuntimeTerminals
 
-/** Uses the bounded terminal.read cursor on both HTTP and SSH stdio. */
+/** Uses the bounded terminal.read cursor over the runtime's selected transport. */
 internal class GenerativeRuntimeTerminals(
     private val client: suspend () -> GenerativeServerClient,
     private val directory: String?,
@@ -83,7 +83,7 @@ internal class GenerativeRuntimeTerminals(
         private val closed = AtomicBoolean()
         private val lifetime = SupervisorJob()
         private val lease = CoroutineScope(lifetime + Dispatchers.IO).launch(start = CoroutineStart.UNDISPATCHED) {
-            // Keep the SSH stdio pipe leased while this viewer is attached.
+            // Keep the framed connection leased while this viewer is attached.
             api.withConnection { awaitCancellation() }
         }
         @Volatile override var exitStatus: Int = -1

@@ -1,7 +1,6 @@
 package org.starfall.generative.features.home.chat.logic.service
 
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -10,8 +9,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.starfall.generative.features.home.chat.logic.ChatGeneration
 import org.starfall.generative.shared.subfeatures.media.logic.ToolFiles
@@ -58,17 +55,14 @@ internal class ChatConversationCoordinator(
     private val sendMessage: (String, List<String>, Boolean, String?) -> Boolean,
 ) {
     private var conversationSelectionToken = 0L
+    val selectionRevision: Long get() = conversationSelectionToken
     private val _loadingConversationId = MutableStateFlow<String?>(null)
     val loadingConversationId: StateFlow<String?> = _loadingConversationId
-    @Volatile private var pendingWrites = 0
-    @Volatile private var activeAdmissions = 0
-    @Volatile private var restoreInProgress = false
-    private val writeStateLock = Any()
-    private val activeOperationsFlow = MutableStateFlow(0)
-    private val serializedWrites = Mutex()
+    @PublishedApi
+    internal val writes = ConversationWriteBarrier(scope, ::drainQueuedMessages)
 
-    val pendingConversationWrites: Int get() = pendingWrites
-    val isRestoreInProgress: Boolean get() = restoreInProgress
+    val pendingConversationWrites: Int get() = writes.pendingConversationWrites
+    val isRestoreInProgress: Boolean get() = writes.isRestoreInProgress
 
     val queuedMessages: StateFlow<List<StoredMessage>> = combine(
         currentConversation,
@@ -77,37 +71,8 @@ internal class ChatConversationCoordinator(
         conversation?.id?.let { queued[it].orEmpty() }.orEmpty()
     }.stateIn(scope, SharingStarted.Eagerly, emptyList())
 
-    /**
-     * Atomically rejects synchronous chat mutations and generation starts once [beginRestore] has
-     * begun, and keeps [beginRestore] waiting until an admitted start registers its background work.
-     */
-    inline fun <T> withRestoreGuard(onRejected: () -> T, block: () -> T): T {
-        if (!tryAcquireAdmission()) return onRejected()
-        return try {
-            block()
-        } finally {
-            releaseAdmission()
-        }
-    }
-
-    @PublishedApi
-    internal fun tryAcquireAdmission(): Boolean = synchronized(writeStateLock) {
-        if (restoreInProgress) {
-            false
-        } else {
-            activeAdmissions++
-            activeOperationsFlow.value = pendingWrites + activeAdmissions
-            true
-        }
-    }
-
-    @PublishedApi
-    internal fun releaseAdmission() {
-        synchronized(writeStateLock) {
-            activeAdmissions--
-            activeOperationsFlow.value = pendingWrites + activeAdmissions
-        }
-    }
+    inline fun <T> withRestoreGuard(onRejected: () -> T, block: () -> T): T =
+        writes.withRestoreGuard(onRejected, block)
 
     fun enqueueMessage(conversationId: String, message: StoredMessage) = withRestoreGuard(onRejected = {}) {
         queuedMessagesByConversation.update { queued ->
@@ -115,15 +80,18 @@ internal class ChatConversationCoordinator(
         }
     }
 
-    /** Atomically hands one queued message to the active tool loop for a conversation. */
-    fun takePendingMessage(conversationId: String): StoredMessage? {
-        var next: StoredMessage? = null
-        queuedMessagesByConversation.update { queuedByConversation ->
-            val queued = queuedByConversation[conversationId].orEmpty()
-            next = queued.firstOrNull()
-            queuedByConversation + (conversationId to queued.drop(1))
+    fun pendingMessage(conversationId: String): StoredMessage? =
+        queuedMessagesByConversation.value[conversationId]?.firstOrNull()
+
+    /** A prepared message can be inserted only if it is still the unchanged head of the queue. */
+    fun consumePendingMessage(conversationId: String, message: StoredMessage): Boolean {
+        while (true) {
+            val queues = queuedMessagesByConversation.value
+            val queue = queues[conversationId].orEmpty()
+            if (queue.firstOrNull() != message) return false
+            val updated = if (queue.size == 1) queues - conversationId else queues + (conversationId to queue.drop(1))
+            if (queuedMessagesByConversation.compareAndSet(queues, updated)) return true
         }
-        return next
     }
 
     fun editQueuedMessage(id: String, newContent: String, files: List<String>): Boolean =
@@ -152,19 +120,15 @@ internal class ChatConversationCoordinator(
     }
 
     fun drainQueuedMessages() {
-        if (restoreInProgress) return
+        if (isRestoreInProgress) return
         val conversationId = currentConversation.value?.id ?: return
         if (existingGeneration(conversationId)?.busy?.value == true || isGenerationReplacementActive() ||
-            isSummaryActive() || pendingWrites > 0) return
+            isSummaryActive() || pendingConversationWrites > 0) return
         if (maybeStartAutomaticSummary()) return
-        var next: StoredMessage? = null
-        queuedMessagesByConversation.update { queuedByConversation ->
-            val queued = queuedByConversation[conversationId].orEmpty()
-            next = queued.firstOrNull()
-            queuedByConversation + (conversationId to queued.drop(1))
-        }
-        next?.let {
-            sendMessage(it.content, it.files, it.activeVersion.createSkillRequested, it.activeVersion.selectedSkillName)
+        pendingMessage(conversationId)?.let {
+            if (sendMessage(it.content, it.files, it.activeVersion.createSkillRequested, it.activeVersion.selectedSkillName)) {
+                consumePendingMessage(conversationId, it)
+            }
         }
     }
 
@@ -172,70 +136,17 @@ internal class ChatConversationCoordinator(
         serialize: Boolean = false,
         beforeLaunch: () -> Unit = {},
         block: suspend () -> Unit
-    ): Boolean {
-        val accepted = synchronized(writeStateLock) {
-            if (restoreInProgress) {
-                false
-            } else {
-                pendingWrites++
-                activeOperationsFlow.value = pendingWrites + activeAdmissions
-                true
-            }
-        }
-        if (!accepted) return false
+    ): Boolean = writes.writeConversation(serialize, beforeLaunch, block)
 
-        try {
-            beforeLaunch()
-        } catch (error: Throwable) {
-            completeWrite()
-            throw error
-        }
-
-        scope.launch(LocalWriteErrors.handler) {
-            try {
-                if (serialize) serializedWrites.withLock { block() } else block()
-            } finally {
-                completeWrite()
-                drainQueuedMessages()
-            }
-        }
-        return true
+    suspend fun beginRestore() = writes.beginRestore {
+        conversationSelectionToken++
+        _loadingConversationId.value = null
+        cancelTitles()
+        cancelSummary()
+        allGenerations().forEach { it.stopAndJoin() }
     }
 
-    private fun completeWrite() {
-        synchronized(writeStateLock) {
-            pendingWrites--
-            activeOperationsFlow.value = pendingWrites + activeAdmissions
-        }
-    }
-
-    /** Blocks new conversation actions/writes and waits for all admitted work to stop and drain. */
-    suspend fun beginRestore() {
-        synchronized(writeStateLock) {
-            check(!restoreInProgress) { "A full restore is already in progress." }
-            restoreInProgress = true
-        }
-        try {
-            activeOperationsFlow.first { it == 0 }
-            serializedWrites.withLock {
-                conversationSelectionToken++
-                _loadingConversationId.value = null
-                cancelTitles()
-                cancelSummary()
-                allGenerations().forEach { it.stopAndJoin() }
-            }
-            activeOperationsFlow.first { it == 0 }
-        } catch (error: Throwable) {
-            endRestore()
-            throw error
-        }
-    }
-
-    /** Re-enables conversation writes after a restore has either committed or rolled back. */
-    fun endRestore() {
-        synchronized(writeStateLock) { restoreInProgress = false }
-        drainQueuedMessages()
-    }
+    fun endRestore() = writes.endRestore()
 
     fun saveEditedConversation(previous: Conversation, updated: Conversation): Boolean {
         val accepted = writeConversation(beforeLaunch = { currentConversation.value = updated }) {
@@ -258,12 +169,12 @@ internal class ChatConversationCoordinator(
     }
 
     fun restoreLastConversation() {
-        if (restoreInProgress) return
+        if (isRestoreInProgress) return
         // A restore must be able to invalidate a history load that was already in flight.
         val requestToken = conversationSelectionToken
         scope.launch {
             val preferences = prefsRepo.appPreferencesFlow.first()
-            if (restoreInProgress || !preferences.continueLastConversation || currentConversation.value != null) {
+            if (isRestoreInProgress || !preferences.continueLastConversation || currentConversation.value != null) {
                 return@launch
             }
 
@@ -279,7 +190,7 @@ internal class ChatConversationCoordinator(
             } ?: return@launch
 
             // A selection or restore boundary made while Room was loading always wins.
-            if (!restoreInProgress && requestToken == conversationSelectionToken &&
+            if (!isRestoreInProgress && requestToken == conversationSelectionToken &&
                 currentConversation.value == null && !deletingAllConversations.value &&
                 lastConversation.id !in deletingConversations.value
             ) selectConversation(lastConversation.id)
@@ -344,9 +255,9 @@ internal class ChatConversationCoordinator(
         if (selected.id != currentConversation.value?.id) disconnectRemoteMachines()
         currentConversation.value = selected
         scope.launch(LocalWriteErrors.handler) {
-            if (restoreInProgress) return@launch
+            if (isRestoreInProgress) return@launch
             prefsRepo.setLastActiveConversationId(selected.id)
-            if (restoreInProgress || !appPreferences.value.persistSelectedModel) return@launch
+            if (isRestoreInProgress || !appPreferences.value.persistSelectedModel) return@launch
             providerForConversation(selected)?.let { provider ->
                 prefsRepo.setSelectedModel(provider.id, selected.modelId)
             }
@@ -398,7 +309,7 @@ internal class ChatConversationCoordinator(
             isTemporary = temporary
         )
         scope.launch(LocalWriteErrors.handler) {
-            if (!restoreInProgress) prefsRepo.setLastActiveConversationId(null)
+            if (!isRestoreInProgress) prefsRepo.setLastActiveConversationId(null)
         }
     }
 
@@ -414,12 +325,12 @@ internal class ChatConversationCoordinator(
             preferences.usesFolderInstructions(current?.id) -> {
                 val folderKey = preferences.instructionFolderKey(current?.id)
                 scope.launch(LocalWriteErrors.handler) {
-                    if (!restoreInProgress) prefsRepo.setFolderInstructionSelection(folderKey, selected)
+                    if (!isRestoreInProgress) prefsRepo.setFolderInstructionSelection(folderKey, selected)
                 }
             }
             preferences.instructionSelectionMode == InstructionSelectionMode.GLOBAL -> {
                 scope.launch(LocalWriteErrors.handler) {
-                    if (!restoreInProgress) prefsRepo.setInstructionLibrary(preferences.instructionLibrary.copy(selectedIds = selected))
+                    if (!isRestoreInProgress) prefsRepo.setInstructionLibrary(preferences.instructionLibrary.copy(selectedIds = selected))
                 }
             }
             else -> {
@@ -441,7 +352,7 @@ internal class ChatConversationCoordinator(
                 }
                 if (preferences.instructionSelectionMode == InstructionSelectionMode.PER_CHAT_REMEMBER_GLOBAL) {
                     scope.launch(LocalWriteErrors.handler) {
-                        if (!restoreInProgress) prefsRepo.setInstructionLibrary(preferences.instructionLibrary.copy(selectedIds = selected))
+                        if (!isRestoreInProgress) prefsRepo.setInstructionLibrary(preferences.instructionLibrary.copy(selectedIds = selected))
                     }
                 }
             }
@@ -469,7 +380,7 @@ internal class ChatConversationCoordinator(
                     currentConversation.value = null
                     queuedMessagesByConversation.update { it - targets }
                     scope.launch(LocalWriteErrors.handler) {
-                        if (!restoreInProgress) prefsRepo.setLastActiveConversationId(null)
+                        if (!isRestoreInProgress) prefsRepo.setLastActiveConversationId(null)
                     }
                 }
             }
@@ -566,7 +477,7 @@ internal class ChatConversationCoordinator(
                 currentConversation.value = null
                 queuedMessagesByConversation.value = emptyMap()
                 scope.launch(LocalWriteErrors.handler) {
-                    if (!restoreInProgress) prefsRepo.setLastActiveConversationId(null)
+                    if (!isRestoreInProgress) prefsRepo.setLastActiveConversationId(null)
                 }
             }
         ) {
@@ -599,7 +510,7 @@ internal class ChatConversationCoordinator(
     }
 
     suspend fun resetAfterRestore() {
-        serializedWrites.withLock {
+        writes.withSerializedWrites {
             // Invalidate any selection load that began before the restore boundary.
             conversationSelectionToken++
             _loadingConversationId.value = null

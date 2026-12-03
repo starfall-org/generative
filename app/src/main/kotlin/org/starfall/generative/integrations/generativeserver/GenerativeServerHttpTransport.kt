@@ -20,20 +20,20 @@ import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
-private fun validatedEndpoint(endpoint: String): HttpUrl = endpoint.toHttpUrl().also {
+internal fun validatedGenerativeServerHttpsEndpoint(endpoint: String): HttpUrl = endpoint.toHttpUrl().also {
     require(it.scheme == "https" && it.username.isEmpty() && it.password.isEmpty() && it.encodedPath == "/" && it.query == null && it.fragment == null)
 }
 
 /** Validate persisted trust settings without creating a transport or HTTP client. */
 fun validateGenerativeServerHttpConnection(endpoint: String, pin: String) {
-    CertificatePinner.Builder().add(validatedEndpoint(endpoint).host, pin).build()
+    CertificatePinner.Builder().add(validatedGenerativeServerHttpsEndpoint(endpoint).host, pin).build()
 }
 
 /** Pinned HTTPS; suspending calls are cancellable and never replay ambiguous writes. */
 class GenerativeServerHttpTransport private constructor(endpoint: String, pin: String, private val invitation: GenerativeServerInvitation?) : GenerativeServerWire {
     constructor(invitation: GenerativeServerInvitation) : this(invitation.endpoint.toString(), invitation.pin, invitation)
     constructor(endpoint: String, pin: String) : this(endpoint, pin, null)
-    private val base = validatedEndpoint(endpoint)
+    private val base = validatedGenerativeServerHttpsEndpoint(endpoint)
     internal val certificatePinner = CertificatePinner.Builder().add(base.host, pin).build()
     private val client = OkHttpClient.Builder()
         .certificatePinner(certificatePinner)

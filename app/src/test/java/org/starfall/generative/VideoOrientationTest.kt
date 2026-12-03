@@ -15,12 +15,11 @@ class VideoOrientationTest {
     }
 
     @Test fun anamorphicVideoUsesDisplayAspectRatio() {
-        assertTrue(isLandscapeVideo(VideoSize(720, 1080, 0, 2f)))
-        assertFalse(isLandscapeVideo(VideoSize(1920, 1080, 0, 0.5f)))
+        assertTrue(isLandscapeVideo(VideoSize(720, 1080, 2f)))
+        assertFalse(isLandscapeVideo(VideoSize(1920, 1080, 0.5f)))
     }
 
-    @Test fun unappliedRotationChangesDisplayOrientation() {
-        assertFalse(isLandscapeVideo(VideoSize(1920, 1080, 90, 1f)))
-        assertTrue(isLandscapeVideo(VideoSize(1080, 1920, 270, 1f)))
+    @Test fun portraitDimensionsWithSquareDisplayAspectAreNotLandscape() {
+        assertFalse(isLandscapeVideo(VideoSize(720, 1080, 1.5f)))
     }
 }

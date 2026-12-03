@@ -1,4 +1,5 @@
 package org.starfall.generative.shared.ui.menus
+import org.starfall.generative.shared.ui.inputs.hapticClick
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
@@ -24,7 +25,7 @@ fun DropdownMenuItem(
 ) {
     androidx.compose.material3.DropdownMenuItem(
         text = text,
-        onClick = onClick,
+        onClick = hapticClick(onClick),
         modifier = modifier.padding(horizontal = 6.dp).clip(RoundedCornerShape(10.dp)),
         leadingIcon = leadingIcon,
         trailingIcon = trailingIcon,

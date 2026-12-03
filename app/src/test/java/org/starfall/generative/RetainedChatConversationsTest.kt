@@ -50,7 +50,7 @@ class RetainedChatConversationsTest {
         val a = chat("a")
         val b = chat("b")
         var current by mutableStateOf<Conversation?>(a)
-        val retained = RetainedChatPages()
+        val retained = RetainedChatPages { 1f }
         val mounts = mutableMapOf<String, Int>()
         val disposals = mutableMapOf<String, Int>()
         compose.setContent {
@@ -139,7 +139,7 @@ class RetainedChatConversationsTest {
     }
 
     @Test fun recentlyVisitedChatsAreBoundedAndSelectionsFollowThePage() {
-        val retained = RetainedChatPages()
+        val retained = RetainedChatPages { 1f }
         val ids = (1..10).map { "chat-$it" }.toSet()
         retained.record(chat("chat-1"), ids)
         val original = retained.selection("chat-1")

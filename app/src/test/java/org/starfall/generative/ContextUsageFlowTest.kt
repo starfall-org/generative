@@ -51,7 +51,11 @@ class ContextUsageFlowTest {
                         """{"id":"reply","object":"chat.completion","created":1,"model":"m","choices":[{"index":0,"message":{"role":"assistant","content":"Answer"},"finish_reason":"stop"}]$usage}"""))
                     generation.startEvents(initial, "a", AiService(context).streamEvents(provider, "m", listOf(user), prompt),
                         usageContextKey = contextUsageKey(initial, prompt, model))
-                    withTimeout(15_000) { generation.busy.first { !it } }
+                    withTimeout(15_000) {
+                        generation.busy.first { !it }
+                        // UI completion releases busy before the ordered background save finishes.
+                        generation.awaitPersistence()
+                    }
                     assertNull(generation.error.value)
                     val restored = repository.loadById("c")!!
                     assertEquals("Answer", restored.messages.last().content)

@@ -14,6 +14,9 @@ import okhttp3.mockwebserver.MockWebServer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import org.starfall.generative.integrations.media.MediaRequestChainExecutor
 import org.starfall.generative.integrations.media.SystemMediaTools
 import org.starfall.generative.shared.subfeatures.media.logic.ToolFiles
@@ -39,6 +42,8 @@ import org.starfall.generative.shared.model.provider.ModelProvider
 import org.starfall.generative.shared.helpers.networking.ToolHttp
 import java.nio.file.Files
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [28])
 class MediaRequestChainTest {
     private fun context(
         files: List<MediaTemplateInput> = emptyList(),

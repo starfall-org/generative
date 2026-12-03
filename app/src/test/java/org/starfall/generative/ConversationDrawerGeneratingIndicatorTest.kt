@@ -3,7 +3,6 @@ package org.starfall.generative
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsEqualTo
@@ -106,10 +105,8 @@ class ConversationDrawerGeneratingIndicatorTest {
             .assertWidthIsEqualTo(36.dp)
             .assertHeightIsEqualTo(36.dp)
 
-        // Touching outside the 18.dp CircleShape arc of the leading icon does not open context menu.
-        compose.onNodeWithTag("conversation_generating_icon_c1").performTouchInput {
-            click(Offset(1.dp.toPx(), 1.dp.toPx()))
-        }
+        // The chat title still selects the conversation while its leading icon animates.
+        compose.onNodeWithText("Model Chat").performTouchInput { click(center) }
         compose.waitForIdle()
         compose.onNodeWithText("Rename").assertDoesNotExist()
         assertEquals("c1", selectedChatId)

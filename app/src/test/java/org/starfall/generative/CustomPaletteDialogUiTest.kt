@@ -21,7 +21,7 @@ import org.starfall.generative.shared.ui.theme.GenerativeTheme
 import org.starfall.generative.shared.ui.theme.customColorScheme
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [28], qualifiers = "w420dp-h920dp-xhdpi", application = LibraryTestApplication::class)
+@Config(sdk = [28], qualifiers = "w320dp-h920dp-xhdpi", application = LibraryTestApplication::class)
 class CustomPaletteDialogUiTest {
     @get:Rule val compose = createComposeRule()
 

@@ -1,5 +1,6 @@
 package org.starfall.generative.features.home.chat.ui
 
+import org.starfall.generative.shared.ui.inputs.hapticClick
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -85,7 +86,7 @@ fun ChatAppBar(
         // Icon-only actions: no extra background or raised surface around the glyphs.
         // IconButton retains an accessible tap target while the visual size stays compact.
         IconButton(
-            onClick = onOpenDrawer,
+            onClick = hapticClick(onOpenDrawer),
             modifier = Modifier.align(Alignment.CenterStart).size(44.dp)
         ) {
             SharedIcon(
@@ -108,7 +109,7 @@ fun ChatAppBar(
                     .weight(1f)
                     .padding(end = 8.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .clickable(onClick = onOpenModelPicker)
+                    .clickable(onClick = hapticClick(onOpenModelPicker))
                     .padding(horizontal = 4.dp, vertical = 2.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
@@ -138,7 +139,7 @@ fun ChatAppBar(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(
-                    onClick = if (isTemporaryChat) onOpenTemporaryChat else onNewChat,
+                    onClick = hapticClick(if (isTemporaryChat) onOpenTemporaryChat else onNewChat),
                     modifier = Modifier.size(44.dp)
                 ) {
                     if (isTemporaryChat) {
@@ -158,7 +159,7 @@ fun ChatAppBar(
                 }
 
                 val appMenuLabel = stringResource(R.string.chat_open_app_menu)
-                IconButton(onClick = onOpenSettings, modifier = Modifier.size(44.dp)
+                IconButton(onClick = hapticClick(onOpenSettings), modifier = Modifier.size(44.dp)
                     .semantics { contentDescription = appMenuLabel }) {
                     FeaturesLogo(featuresLogoImage, Modifier.size(32.dp).clip(CircleShape))
                 }

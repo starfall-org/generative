@@ -18,6 +18,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -288,13 +291,20 @@ class QuickActionsSheetTransitionTest {
 
     @Test
     fun serverShowsTheThreeAttachmentActionsAndOpensItsOwnToolList() {
+        var selected = true
+        fun tools() = listOf(org.starfall.generative.integrations.generativeserver.ServerTool(
+            "server-tool", "Runtime tool", "A tool supplied by this server", selected, true
+        ))
         val runtime = RemoteQuickActions(
             attachmentsAvailable = true,
             serverToolsContent = { onBack ->
                 org.starfall.generative.features.home.shared.ui.ServerToolsSheetContent(
-                    loadTools = { listOf(org.starfall.generative.integrations.generativeserver.ServerTool(
-                        "server-tool", "Runtime tool", "A tool supplied by this server"
-                    )) },
+                    loadTools = { tools() },
+                    setToolEnabled = { id, enabled ->
+                        assertEquals("server-tool", id)
+                        selected = enabled
+                        tools()
+                    },
                     onBack = onBack,
                 )
             }
@@ -310,6 +320,12 @@ class QuickActionsSheetTransitionTest {
         compose.onNodeWithText("Server Tools").performScrollTo().performClick()
         compose.onNodeWithText("Runtime tool").assertIsDisplayed()
         compose.onNodeWithText("A tool supplied by this server").assertIsDisplayed()
+        compose.onNode(isToggleable()).assertIsOn().performClick()
+        compose.onNode(isToggleable()).assertIsOff()
+        assertEquals(false, selected)
+        compose.onNode(isToggleable()).performClick()
+        compose.onNode(isToggleable()).assertIsOn()
+        assertTrue(selected)
     }
 
     @Test

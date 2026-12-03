@@ -2,11 +2,13 @@
 
 package org.starfall.generative.features.home.chat.ui.input
 
+import org.starfall.generative.shared.ui.inputs.hapticClick
+import androidx.activity.compose.BackHandler
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import org.starfall.generative.shared.ui.icons.FluentUi
 import androidx.compose.ui.window.Popup
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -17,9 +19,7 @@ import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.content.ReceiveContentListener
 import androidx.compose.foundation.content.contentReceiver
-import androidx.compose.foundation.content.consume
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -55,7 +55,6 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -65,7 +64,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.PopupProperties
 import org.starfall.generative.R
-import org.starfall.generative.shared.subfeatures.media.logic.ToolFiles
 import org.starfall.generative.shared.model.DEFAULT_AGENT_SKILL_ID
 import org.starfall.generative.shared.model.AgentSkill
 import org.starfall.generative.shared.model.defaultAgentSkills
@@ -89,8 +87,6 @@ import org.starfall.generative.shared.model.language.ThinkingPassback
 import org.starfall.generative.shared.model.language.supportedReasoningEfforts
 import org.starfall.generative.features.home.chat.logic.input.ChatInputEditDraft
 import org.starfall.generative.features.home.chat.logic.input.DirectMediaRequest
-import org.starfall.generative.features.home.chat.logic.input.MAX_CLIPBOARD_IMAGE_BYTES
-import org.starfall.generative.features.home.chat.logic.input.clipboardImageUris
 import org.starfall.generative.features.home.chat.model.ContextWindowStatus
 import org.starfall.generative.features.home.chat.logic.input.canSendChatInput
 import org.starfall.generative.features.home.chat.logic.input.directMediaHint
@@ -170,6 +166,8 @@ internal fun UserInputArea(
     sendEnabled: Boolean = true,
     onModelSheetOpen: () -> Unit = {}
 ) {
+    val voice = LocalChatVoiceControls.current
+    val voiceState = voice?.coordinator?.state?.collectAsState()?.value.takeIf { voice?.enabled == true }
     val textFieldState = rememberTextFieldState()
     // Picker provenance controls activation; the composer shows only /skill-name.
     var selectedSkillId by remember { mutableStateOf<String?>(null) }
@@ -183,86 +181,30 @@ internal fun UserInputArea(
     val textState = textFieldState.text.toString()
     val context = LocalContext.current
     val localizedResources = LocalResources.current
-    val latestLocalizedResources by rememberUpdatedState(localizedResources)
     val coroutineScope = rememberCoroutineScope()
     val externalSelection = LocalChatAttachmentSelection.current
     val externalText = externalSelection?.pendingExternalText
-    LaunchedEffect(externalSelection, externalText) {
+    LaunchedEffect(externalSelection, externalText, voiceState != null) {
+        if (voiceState != null) return@LaunchedEffect
         val incoming = externalSelection?.takeExternalText() ?: return@LaunchedEffect
         val combined = listOf(textFieldState.text.toString().takeIf { it.isNotEmpty() }, incoming)
             .filterNotNull().joinToString("\n\n")
         selectedSkillId = null
         textFieldState.setTextAndPlaceCursorAtEnd(combined)
     }
-    val toolFiles = remember(context) { ToolFiles(context) }
-    val latestOnAddClipboardImages by rememberUpdatedState(onAddClipboardImages)
-    val latestOnSubmissionFailed by rememberUpdatedState(onSubmissionFailed)
-    val latestTemporaryChatId by rememberUpdatedState(temporaryChatId)
     val latestClipboardSessionKey by rememberUpdatedState(clipboardSessionKey)
     val latestAttachments by rememberUpdatedState(attachments)
-    val clipboardContentListener = remember(context, toolFiles, coroutineScope) {
-        ReceiveContentListener { content ->
-            val clip = content.clipEntry.clipData
-            val images = clipboardImageUris(clip) { uri -> context.contentResolver.getType(uri) }
-            if (images.isEmpty()) {
-                content // Let Compose handle ordinary text pastes.
-            } else {
-                val sessionId = latestTemporaryChatId
-                val sessionKey = latestClipboardSessionKey
-                // Clipboard URI grants are temporary, so copy the bytes into app-private storage.
-                coroutineScope.launch {
-                    val fileContext = sessionId?.let { org.starfall.generative.shared.subfeatures.media.logic.TemporaryChatFiles(it) }
-                        ?: kotlin.coroutines.EmptyCoroutineContext
-                    val (saved, failures) = withContext(Dispatchers.IO + fileContext) {
-                        val saved = mutableListOf<String>()
-                        var failures = 0
-                        images.forEach { uri ->
-                            val reference = try {
-                                val mime = context.contentResolver.getType(uri)
-                                    ?: (0 until clip.description.mimeTypeCount)
-                                        .map { clip.description.getMimeType(it) }
-                                        .firstOrNull { it.startsWith("image/") }
-                                context.contentResolver.openInputStream(uri)?.use { input ->
-                                    toolFiles.saveUpload(input, mime, MAX_CLIPBOARD_IMAGE_BYTES)
-                                }?.let { name -> toolFiles.resolve(name)?.absolutePath }
-                            } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                                throw cancelled
-                            } catch (_: Exception) {
-                                null
-                            }
-                            if (reference != null) saved += reference else failures++
-                        }
-                        saved to failures
-                    }
-                    if (latestTemporaryChatId == sessionId && latestClipboardSessionKey == sessionKey) {
-                        if (saved.isNotEmpty()) latestOnAddClipboardImages(saved.distinct())
-                        if (failures > 0) {
-                            latestOnSubmissionFailed(
-                                latestLocalizedResources.getString(R.string.media_image_open_failed)
-                            )
-                        }
-                    }
-                }
-                // Only consume image URIs; text and unrelated items still reach the text field.
-                content.consume { item -> item.uri != null && item.uri in images }
-            }
-        }
-    }
+    var clipboardImports by remember(clipboardSessionKey) { mutableIntStateOf(0) }
+    val clipboardContentListener = rememberChatClipboardListener(
+        context, coroutineScope, localizedResources, temporaryChatId, clipboardSessionKey,
+        onAddClipboardImages, onSubmissionFailed, onImportCountChange = { clipboardImports += it }
+    )
     var inputRowWidthPx by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
     val textMeasurer = rememberTextMeasurer()
     val inputTextStyle = MaterialTheme.typography.bodyLarge.copy(
         color = MaterialTheme.colorScheme.onSurface, fontSize = 17.sp, lineHeight = 22.sp
     )
-    // Use the inline width even after the buttons move, preventing layout oscillation.
-    val inlineTextWidthPx = inputRowWidthPx - with(density) { (48.dp + 50.dp + 54.dp + 16.dp).roundToPx() }
-    val buttonsBelow = inlineTextWidthPx > 0 && textMeasurer.measure(
-        text = textState,
-        style = inputTextStyle,
-        constraints = Constraints(maxWidth = inlineTextWidthPx),
-        maxLines = 2
-    ).lineCount > 1
-    val controlScale = if (buttonsBelow) 0.75f else 1f
     // The whole input grows to half the screen for text only, 60% when attachments are shown.
     val screenHeightDp = LocalConfiguration.current.screenHeightDp
     val maxInputHeight = (screenHeightDp * if (attachments.isNotEmpty()) 0.6f else 0.5f).dp
@@ -348,6 +290,38 @@ internal fun UserInputArea(
     var submitting by remember(clipboardSessionKey) { mutableStateOf(false) }
     val canSend = sendEnabled && !attachmentImporting && !submitting && canSendChatInput(textState, attachments, mediaKind, isGenerating, mediaModel != null)
     val showStop = isGenerating && editDraft == null && (remoteChat || mediaKind != null || !hasContent)
+    val sendSlotVisible = showStop || hasContent
+    val showVoice = showVoiceAction(
+        enabled = voice?.enabled == true && foreground,
+        sendSlotVisible = sendSlotVisible,
+        editing = editDraft != null,
+        usingMedia = mediaKind != null,
+        importing = attachmentImporting || clipboardImports > 0,
+        submitting = submitting,
+        generating = isGenerating,
+    )
+    val canEnterVoice by rememberUpdatedState(showVoice && voiceState == null)
+    val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(voiceState != null) {
+        if (voiceState != null) {
+            inputFocusAllowed = false
+            focusManager.clearFocus(force = true)
+            keyboard?.hide()
+        }
+    }
+    BackHandler(enabled = foreground && voiceState != null && !bottomSheets.showAddMenu &&
+        bottomSheets.modelSheetPage == null && !bottomSheets.showFilesSheet) {
+        voice?.coordinator?.exit()
+    }
+    // Use the inline width even after the buttons move, preventing layout oscillation.
+    val inlineTextWidthPx = inputRowWidthPx - with(density) { (48.dp + 50.dp + (if (showVoice) 48.dp else 54.dp) + 16.dp).roundToPx() }
+    val buttonsBelow = inlineTextWidthPx > 0 && textMeasurer.measure(
+        text = textState,
+        style = inputTextStyle,
+        constraints = Constraints(maxWidth = inlineTextWidthPx),
+        maxLines = 2
+    ).lineCount > 1
+    val controlScale = if (buttonsBelow) 0.75f else 1f
     val mediaHint = directMediaHint(textState, attachments, mediaKind, mediaModel, mediaModelId, mediaLabel)
 
     Box(
@@ -381,6 +355,10 @@ internal fun UserInputArea(
             // No shadowElevation: the surface is translucent, so its shadow would show through inside.
             shadowElevation = 0.dp
         ) {
+            if (voiceState != null && voice != null) {
+                VoiceInputArea(voiceState, voice.coordinator::exit, voice.coordinator::retry, onStopGenerating, isGenerating)
+                return@Surface
+            }
             Column(modifier = Modifier.fillMaxWidth().heightIn(max = maxInputHeight)) {
                 if (mediaKind != null) {
                     // Mode chip lives inside the input; tapping it leaves the generation mode.
@@ -462,7 +440,7 @@ internal fun UserInputArea(
                 // Both action groups are declared once so they can sit beside the text or under it.
                 val addButton: @Composable () -> Unit = {
                     IconButton(
-                        onClick = {
+                        onClick = hapticClick {
                             focusManager.clearFocus()
                             bottomSheets.openAddMenu()
                         },
@@ -489,10 +467,10 @@ internal fun UserInputArea(
                                 contentDescription = if (mediaKind != null) selectMediaModelLabel else selectModelLabel
                                 contextUsedLabel?.let { stateDescription = it }
                             }
-                            .clickable {
+                            .clickable(onClick = hapticClick {
                                 if (mediaKind != null) bottomSheets.openModelPicker()
                                 else bottomSheets.openSelectedModelOverview()
-                            },
+                            }),
                         contentAlignment = Alignment.Center
                     ) {
                         if (contextRingStatus != null) {
@@ -530,8 +508,15 @@ internal fun UserInputArea(
                         }
                     }
 
-                    AnimatedVisibility(
-                        visible = showStop || hasContent,
+                    if (showVoice && voice != null) {
+                        IconButton(
+                            onClick = hapticClick { voice.enter { canEnterVoice } },
+                            modifier = Modifier.compactInputControl(controlScale).size(48.dp).testTag("chat-voice-action")
+                        ) {
+                            SharedIcon(FluentUi.Regular.PersonVoice, stringResource(R.string.voice_chat))
+                        }
+                    } else AnimatedVisibility(
+                        visible = sendSlotVisible,
                         enter = expandHorizontally(tween(180), expandFrom = Alignment.End) + fadeIn(tween(140)),
                         exit = shrinkHorizontally(tween(180), shrinkTowards = Alignment.End) + fadeOut(tween(100))
                     ) {
@@ -550,7 +535,7 @@ internal fun UserInputArea(
                             )
                             .clickable(
                                 enabled = showStop || canSend,
-                                onClick = {
+                                onClick = hapticClick {
                                     if (showStop) {
                                         onStopGenerating()
                                     } else if (canSend && !submitting) {
@@ -691,7 +676,7 @@ internal fun UserInputArea(
                 }
             }
         }
-        if (foreground && localSkillsAvailable && skillsMenuOpen) {
+        if (foreground && voiceState == null && localSkillsAvailable && skillsMenuOpen) {
             Popup(
                 popupPositionProvider = AgentSkillsMenuPositionProvider(
                     verticalGapPx = with(density) { 4.dp.roundToPx() }
@@ -738,7 +723,7 @@ internal fun UserInputArea(
         val content: @Composable (Boolean) -> Unit = { onDarkBackground -> ContextWindowBar(status, onDarkBackground) }
         content
     }
-    if (foreground) BottomSheetsLink(
+    if (foreground && voiceState == null) BottomSheetsLink(
         sheets = bottomSheets,
         temporaryChatId = temporaryChatId,
         attachmentSessionKey = clipboardSessionKey,

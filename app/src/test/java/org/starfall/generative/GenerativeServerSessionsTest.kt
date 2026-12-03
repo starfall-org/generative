@@ -54,6 +54,7 @@ class GenerativeServerSessionsTest {
                         """{"upload_id":${data.getValue("upload_id")},"received_bytes":$received}"""
                     }
                     "tools.list" -> """{"version":1,"tools":[{"id":"dynamic-42","name":"Dynamic tool","description":"Provided by server"}]}"""
+                    "tools.set_enabled" -> """{"version":1,"tools":[{"id":"dynamic-42","name":"Dynamic tool","enabled":false,"configurable":true}]}"""
                     else -> "{}"
                 }
                 return RpcReply(request.id, true, Json.parseToJsonElement(payload))
@@ -75,6 +76,11 @@ class GenerativeServerSessionsTest {
                 .reduce { first, second -> first + second })
             assertEquals(id, calls.last().data!!.getValue("attachment_ids").jsonArray.single().jsonPrimitive.content)
             assertEquals(listOf(ServerTool("dynamic-42", "Dynamic tool", "Provided by server")), api.listTools())
+            assertEquals(listOf(ServerTool("dynamic-42", "Dynamic tool", enabled = false, configurable = true)),
+                api.setToolEnabled("dynamic-42", false))
+            assertEquals("tools.set_enabled", calls.last().op)
+            assertEquals(null, calls.last().sessionId)
+            assertEquals(Json.parseToJsonElement("""{"id":"dynamic-42","enabled":false}"""), calls.last().data)
         } finally {
             file.delete()
         }

@@ -280,11 +280,7 @@ private tailrec fun Context.findHostActivity(): Activity? = when (this) {
 internal fun isLandscapeVideo(videoSize: VideoSize): Boolean {
     if (videoSize.width <= 0 || videoSize.height <= 0) return false
     val displayWidth = videoSize.width * videoSize.pixelWidthHeightRatio
-    return if (videoSize.unappliedRotationDegrees % 180 != 0) {
-        videoSize.height > displayWidth
-    } else {
-        displayWidth > videoSize.height
-    }
+    return displayWidth > videoSize.height
 }
 
 @Composable

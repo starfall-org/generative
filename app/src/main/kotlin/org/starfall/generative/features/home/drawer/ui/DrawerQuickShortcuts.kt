@@ -29,7 +29,6 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.starfall.generative.R
 import org.starfall.generative.shared.ui.icons.SharedIcon
@@ -37,6 +36,7 @@ import org.starfall.generative.shared.ui.icons.FluentUi
 import org.starfall.generative.shared.ui.icons.Icons
 import org.starfall.generative.shared.ui.layout.ComponentGroup
 import org.starfall.generative.shared.ui.layout.ComponentGroupSlot
+import org.starfall.generative.shared.ui.layout.ExtendableContainer
 import org.starfall.generative.shared.ui.layout.prominentContainerBorder
 import org.starfall.generative.shared.ui.layout.prominentContainerColor
 import org.starfall.generative.shared.ui.menus.ContextDropdownMenu
@@ -44,27 +44,18 @@ import org.starfall.generative.shared.ui.menus.ContextMenuAction
 
 @Composable
 internal fun DrawerQuickShortcuts(
-    onOpenMediaStorage: () -> Unit,
+    mediaContent: @Composable () -> Unit = {},
+    onExpandMedia: () -> Unit = {},
     modifier: Modifier = Modifier,
-    maxExpandedHeight: Dp = 280.dp,
     remoteEnabled: Boolean = false,
     workspaceDirectory: String? = null,
     onOpenWorkspace: () -> Unit = {},
     onOpenRuntimeTerminal: (() -> Unit)? = null,
 ) {
-    var instructionsExpanded by rememberSaveable { mutableStateOf(false) }
+    var mediaExpanded by rememberSaveable(remoteEnabled) { mutableStateOf(false) }
     ComponentGroup(
         modifier = modifier,
         items = listOfNotNull(
-            ComponentGroupSlot("instructions") { itemModifier, shape ->
-                DrawerInstructionsSection(
-                    expanded = instructionsExpanded,
-                    onToggle = { instructionsExpanded = !instructionsExpanded },
-                    maxExpandedHeight = maxExpandedHeight,
-                    modifier = itemModifier,
-                    shape = shape
-                )
-            },
             if (remoteEnabled) ComponentGroupSlot("terminal") { itemModifier, shape ->
                 DrawerShortcutCard(
                     title = stringResource(R.string.drawer_terminal),
@@ -77,31 +68,30 @@ internal fun DrawerQuickShortcuts(
                     },
                 )
             } else null,
-            ComponentGroupSlot(if (remoteEnabled) "workspace" else "media") { itemModifier, shape ->
+            if (remoteEnabled) ComponentGroupSlot("workspace") { itemModifier, shape ->
                 var menuOpen by remember(workspaceDirectory) { mutableStateOf(false) }
                 val editLabel = stringResource(R.string.common_edit)
-                val action = if (remoteEnabled && workspaceDirectory != null) {
+                val action = if (workspaceDirectory != null) {
                     Modifier.combinedClickable(
                         onClick = onOpenWorkspace,
                         onLongClickLabel = editLabel,
                         onLongClick = { menuOpen = true },
                     )
                 } else {
-                    Modifier.clickable(onClick = if (remoteEnabled) onOpenWorkspace else onOpenMediaStorage)
+                    Modifier.clickable(onClick = onOpenWorkspace)
                 }
                 DrawerShortcutCard(
                     title = stringResource(when {
-                        !remoteEnabled -> R.string.drawer_media_short_title
                         workspaceDirectory == null -> R.string.drawer_open_workspace
                         else -> R.string.drawer_workspace
                     }),
-                    description = if (remoteEnabled) workspaceDirectory else stringResource(R.string.settings_storage_description),
-                    modifier = itemModifier.testTag(if (remoteEnabled) "drawer_workspace_card" else "drawer_media_card"),
+                    description = workspaceDirectory,
+                    modifier = itemModifier.testTag("drawer_workspace_card"),
                     shape = shape,
                     action = action,
                     icon = {
                         SharedIcon(
-                            imageVector = if (remoteEnabled) FluentUi.Regular.FolderOpen else FluentUi.Regular.Image,
+                            imageVector = FluentUi.Regular.FolderOpen,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onPrimaryContainer,
                             modifier = Modifier.size(22.dp)
@@ -114,6 +104,21 @@ internal fun DrawerQuickShortcuts(
                         onDismissRequest = { menuOpen = false },
                     )
                 }
+            } else ComponentGroupSlot("media") { itemModifier, shape ->
+                ExtendableContainer(
+                    title = stringResource(R.string.drawer_media_short_title),
+                    subtitle = stringResource(R.string.settings_storage_description),
+                    icon = FluentUi.Regular.Image,
+                    expanded = mediaExpanded,
+                    onToggle = {
+                        mediaExpanded = !mediaExpanded
+                        if (mediaExpanded) onExpandMedia()
+                    },
+                    headerTag = "drawer_media_card",
+                    shape = shape,
+                    modifier = itemModifier,
+                    content = mediaContent
+                )
             }
         )
     )

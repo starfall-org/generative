@@ -61,6 +61,8 @@ internal class OpenCodeWorkspace(
     private var pendingDeletes = 0
     private var runningId: String? = null
     private var pendingNewSession: Conversation? = null
+    var selectionRevision = 0L
+        private set
 
     fun close() {
         closed = true
@@ -109,6 +111,7 @@ internal class OpenCodeWorkspace(
         persist()
         currentCoroutineContext().ensureActive()
         check(!closed)
+        selectionRevision++
         chat = nextChat
         sessionKey = nextKey
         pendingNewSession = null
@@ -129,6 +132,7 @@ internal class OpenCodeWorkspace(
     }
 
     private fun openConversation(sessionId: String) {
+        selectionRevision++
         state.update { it.copy(busy = true, conversation = null, loadingConversationId = sessionId) }
         perform(RemoteActionFailure.CONVERSATION_LOAD_FAILED) {
             val conversation = chat.open(sessionId)
@@ -150,6 +154,7 @@ internal class OpenCodeWorkspace(
         val current = state.value
         if (!::chat.isInitialized || current.running || (current.busy && current.loadingConversationId == null)) return
         if (current.loadingConversationId != null) operation?.cancel()
+        selectionRevision++
         pendingNewSession = null
         state.update { it.copy(conversation = null, loadingConversationId = null) }
         perform { saveLastSession(sessionKey, null) }

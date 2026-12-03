@@ -9,8 +9,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -32,6 +34,9 @@ import org.starfall.generative.R
 import org.starfall.generative.features.home.shared.ui.LocalInstructionControls
 import org.starfall.generative.shared.model.SavedInstruction
 import org.starfall.generative.shared.ui.icons.Icons
+import org.starfall.generative.shared.ui.icons.FluentUi
+import org.starfall.generative.shared.ui.icons.SharedIcon
+import org.starfall.generative.shared.ui.layout.ExtendableContainer
 import org.starfall.generative.shared.ui.layout.groupedItemShape
 import org.starfall.generative.shared.ui.layout.prominentContainerBorder
 import org.starfall.generative.shared.ui.layout.prominentContainerColor
@@ -48,22 +53,25 @@ internal fun DrawerInstructionsSection(
     val controls = LocalInstructionControls.current
     val library = controls.library
     val activeCount = library.instructions.count { it.id in library.selectedIds }
-    DrawerExpandableCard(
+    ExtendableContainer(
         title = stringResource(R.string.common_instructions),
         subtitle = stringResource(R.string.drawer_instructions_selected, activeCount, library.instructions.size),
         icon = Icons.Outlined.DocumentSparkle,
         expanded = expanded,
         onToggle = onToggle,
-        onSettings = controls.openInstructions,
-        settingsDescription = stringResource(R.string.instruction_open_instructions),
+        headerActions = {
+            IconButton(onClick = controls.openInstructions, modifier = Modifier.size(36.dp)) {
+                SharedIcon(FluentUi.Regular.Settings, stringResource(R.string.instruction_open_instructions),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+            }
+        },
         headerTag = "drawer_instructions_header",
-        maxExpandedHeight = maxExpandedHeight,
+        maxContentHeight = (maxExpandedHeight - 66.dp).coerceAtLeast(80.dp),
         shape = shape,
         modifier = modifier
     ) {
         Column(
             modifier = Modifier.fillMaxWidth()
-                .heightIn(max = (maxExpandedHeight - 84.dp).coerceAtLeast(80.dp))
                 .fadingVerticalScroll(rememberScrollState())
                 .testTag("drawer_instructions_list")
                 .padding(horizontal = 8.dp, vertical = 6.dp),

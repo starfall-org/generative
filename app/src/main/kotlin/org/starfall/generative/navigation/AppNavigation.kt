@@ -25,6 +25,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.starfall.generative.R
 import org.starfall.generative.features.appdata.logic.AppDataTransferService
 import org.starfall.generative.features.home.chat.logic.ChatViewModel
+import org.starfall.generative.features.home.chat.logic.VoiceChatCoordinator
+import org.starfall.generative.features.home.chat.ui.input.LocalChatVoiceControls
 import org.starfall.generative.features.home.chat.logic.contextWindowStatus
 import org.starfall.generative.features.home.chat.ui.ChatBackend
 import org.starfall.generative.features.home.chat.ui.ChatScreen
@@ -45,7 +47,7 @@ import org.starfall.generative.features.machines.shared.logic.RemoteMachinesView
 import org.starfall.generative.features.providers.shared.logic.ConfigurationViewModel
 import org.starfall.generative.features.serverconnection.logic.runtimeDisplayName
 import org.starfall.generative.features.settings.logic.SettingsViewModel
-import org.starfall.generative.features.storage.ui.MediaStorageSheet
+import org.starfall.generative.features.storage.ui.MediaStorageGrid
 import org.starfall.generative.features.storage.ui.StorageScreen
 import org.starfall.generative.shared.model.ConversationListItem
 import org.starfall.generative.shared.model.CustomHttpTool
@@ -65,13 +67,14 @@ enum class AppDestination(val route: String) {
     MCP("mcp"),
     CUSTOM_HTTP_TOOLS("custom_http_tools"),
     SPEECH("speech"),
+    VOICE("voice"),
     FEATURES("features"),
     CUSTOMIZATION("user_profile"),
     CHAT_OPTIONS("chat_options"),
     TOOLS_EDITOR("system_tools"),
     STORAGE("storage"),
     REMOTE_MACHINES("remote_machines"),
-    SERVER_CONNECTIONS("server_connections"),
+    SERVER_RUNTIME("server_connections"),
     MENU("menu"),
     APP_SETTINGS("AppSettings"),
     DEVELOPER_OPTIONS("developer_options"),
@@ -103,12 +106,15 @@ internal fun AppNavigation(
     pendingExternalShare: ExternalShareRequest? = null,
     onExternalShareHandled: (Long) -> Unit = {},
     customHttpToolsViewModel: CustomHttpToolsViewModel,
+    voiceRepository: org.starfall.generative.database.repositories.VoiceRepository,
+    voiceRecognition: org.starfall.generative.integrations.speech.VoiceRecognition,
+    voicePreferences: org.starfall.generative.database.preferences.AppPreferencesRepository,
+    resetApplicationData: () -> Boolean,
 ) {
     val httpToolsState = customHttpToolsViewModel.tools.collectAsStateWithLifecycle()
     val httpTools by httpToolsState
     val httpDraft = remember { mutableStateOf<CustomHttpTool?>(null) }
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
-    var showMediaSheet by rememberSaveable { mutableStateOf(false) }
     val drawerFocusManager = LocalFocusManager.current
     // Opening the sidebar (button or swipe) takes focus away from the chat input.
     LaunchedEffect(drawerState.targetValue) {
@@ -116,38 +122,20 @@ internal fun AppNavigation(
     }
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
+    val voiceCoordinator = remember(coroutineScope) { VoiceChatCoordinator(coroutineScope) }
     val remote by remoteWorkspace.state.collectAsStateWithLifecycle()
     if (remote.pendingKeys.isNotEmpty()) {
         RemoteKeyDialog(remote.pendingKeys, remoteWorkspace::selectKey, remoteWorkspace::dismissKeySelection)
     }
     val remoteActive = remote.enabled || remote.restoring
-    val serverProfilesState = remember { mutableStateOf<List<org.starfall.generative.database.repositories.ServerConnectionProfile>>(emptyList()) }
-    val profilesLoadedState = remember { mutableStateOf(false) }
-    var serverProfiles by serverProfilesState
-    var profilesLoaded by profilesLoadedState
-    LaunchedEffect(serverConnections) { serverConnections.profiles.collect { serverProfiles = it; profilesLoaded = true } }
-    val selectedServer = serverProfiles.firstOrNull { it.id == remote.connectionId }
-    val selectedIdentity = selectedServer?.let { it.id to it.credentialRevision }
-    var boundRemoteIdentity by remember { mutableStateOf<Pair<String, Long>?>(null) }
-    LaunchedEffect(remote.connectionId, selectedIdentity, profilesLoaded) {
-        val id = remote.connectionId
-        if (id == null) {
-            boundRemoteIdentity = null
-            return@LaunchedEffect
-        }
-        if (!profilesLoaded || remoteWorkspace.state.value.connectionId != id) return@LaunchedEffect
-        if (selectedIdentity == null) {
-            remoteWorkspace.profileRemoved()
-        } else {
-            // Re-pairing a profile can change credentials without changing its ID.
-            if (boundRemoteIdentity?.first == id && boundRemoteIdentity != selectedIdentity) {
-                remoteWorkspace.enable(id)
-            }
-            boundRemoteIdentity = selectedIdentity
-        }
-    }
-    val remoteIdentityReady = selectedIdentity != null && boundRemoteIdentity == selectedIdentity
-    val connecting = remote.restoring || remote.connecting || (remote.enabled && !remote.error && !remoteIdentityReady)
+    val runtimeBinding = rememberRuntimeProfileBinding(serverConnections, remoteWorkspace, remote)
+    val serverProfilesState = runtimeBinding.profiles
+    val profilesLoadedState = runtimeBinding.loaded
+    val serverProfiles by serverProfilesState
+    val selectedServer = runtimeBinding.selectedServer
+    val selectedIdentity = runtimeBinding.selectedIdentity
+    val remoteIdentityReady = runtimeBinding.identityReady
+    val connecting = runtimeBinding.connecting
     fun unsupportedRemote() { Toast.makeText(context, R.string.server_remote_unsupported, Toast.LENGTH_SHORT).show() }
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
@@ -156,6 +144,7 @@ internal fun AppNavigation(
         navController.popBackStack(AppDestination.CHAT.route, inclusive = false)
     }
     fun navigate(destination: AppDestination) {
+        if (destination != AppDestination.CHAT) voiceCoordinator.exit()
         if (destination == AppDestination.CHAT) {
             showChat()
         } else if (destination == AppDestination.FEATURES &&
@@ -168,18 +157,21 @@ internal fun AppNavigation(
     }
 
     fun startNewChat() {
+        voiceCoordinator.exit()
         if (remote.restoring || (remoteActive && !remoteIdentityReady)) { unsupportedRemote(); return }
         if (remoteActive) remoteWorkspace.newChat() else viewModel.startNewChat()
         navigate(AppDestination.CHAT)
     }
 
     fun startTemporaryChat() {
+        voiceCoordinator.exit()
         if (remoteActive) { unsupportedRemote(); return }
         viewModel.startTemporaryChat()
         navigate(AppDestination.CHAT)
     }
 
     fun openConfiguration(destination: AppDestination) {
+        voiceCoordinator.exit()
         navController.navigate(destination.route) { launchSingleTop = true }
     }
 
@@ -296,6 +288,27 @@ internal fun AppNavigation(
             }
     val chatProviderId = conversationModel?.first ?: appPrefs.selectedModel.providerId
     val chatModelId = conversationModel?.second ?: appPrefs.selectedModel.modelId
+    val voiceControls = rememberVoiceChatControls(
+        coordinator = voiceCoordinator,
+        enabled = appPrefs.voiceModeEnabled,
+        foreground = chatOnTop && drawerState.targetValue == DrawerValue.Closed && !drawerState.isOpen,
+        repository = voiceRepository,
+        preferences = voicePreferences,
+        recognition = voiceRecognition,
+        viewModel = viewModel,
+        runtime = {
+            val latest = remoteWorkspace.state.value
+            when {
+                navController.currentDestination?.route != AppDestination.CHAT.route ||
+                    drawerState.targetValue != DrawerValue.Closed || drawerState.isOpen -> null
+                !latest.enabled && !latest.restoring -> viewModel.localVoiceRuntime()
+                else -> selectedServer?.takeIf { remoteIdentityReady }?.let { profile ->
+                    remoteWorkspace.voiceRuntime(profile.id, profile.credentialRevision, viewModel.voicePlaybackActive)
+                }
+            }
+        },
+        openServices = { openConfiguration(AppDestination.VOICE) },
+    )
     LaunchedEffect(Unit) {
         org.starfall.generative.shared.state.LocalWriteErrors.errors.collect {
             Toast.makeText(context, R.string.save_change_failed, Toast.LENGTH_LONG).show()
@@ -368,7 +381,6 @@ internal fun AppNavigation(
             setAgentSkillsSearch = viewModel::setAgentSkillsSearchEnabled
         )
     ) {
-        if (showMediaSheet) MediaStorageSheet(toolFiles) { showMediaSheet = false }
         val focusManager = LocalFocusManager.current
         LaunchedEffect(chatOnTop) {
             if (!chatOnTop) focusManager.clearFocus(force = true)
@@ -417,6 +429,7 @@ internal fun AppNavigation(
                                             }
                                         },
                                         onSelectConversation = { item ->
+                                            voiceCoordinator.exit()
                                             navigate(AppDestination.CHAT)
                                             if (remoteActive) {
                                                 if (remoteIdentityReady) remoteWorkspace.select(item.id) else unsupportedRemote()
@@ -452,12 +465,7 @@ internal fun AppNavigation(
                                         onCloseDrawer = {
                                             coroutineScope.launch { drawerState.close() }
                                         },
-                                        onOpenMediaStorage = {
-                                            coroutineScope.launch {
-                                                drawerState.close()
-                                                showMediaSheet = true
-                                            }
-                                        },
+                                        mediaContent = { MediaStorageGrid(toolFiles) },
                                         onOpenRemoteMachines = {
                                             openConfiguration(AppDestination.REMOTE_MACHINES)
                                         },
@@ -466,13 +474,14 @@ internal fun AppNavigation(
                                         connecting = connecting,
                                         onReconnectServer = { selectedServer?.let { remoteWorkspace.enable(it.id) } },
                                         onSelectRuntime = { id ->
+                                            voiceCoordinator.exit()
                                             if (id == null) {
                                                 remoteWorkspace.disable()
                                             } else if (remoteWorkspace.state.value.connectionId != id) {
                                                 remoteWorkspace.enable(id)
                                             }
                                         },
-                                        onOpenServerConnections = { openConfiguration(AppDestination.SERVER_CONNECTIONS) },
+                                        onOpenServerRuntime = { openConfiguration(AppDestination.SERVER_RUNTIME) },
                                         onPortForward = { machine ->
                                             drawerPortForwardMachine = machine
                                             coroutineScope.launch { drawerState.close() }
@@ -557,7 +566,10 @@ internal fun AppNavigation(
                             onSendMessage = { text, files -> viewModel.sendMessage(text, files) },
                             onSendMessageWithSkill = { text, files, requested, skillName -> viewModel.sendMessage(text, files, requested, skillName) },
                             onStopGenerating = viewModel::stopGeneration,
-                            onRegenerate = viewModel::regenerateMessage,
+                            onRegenerate = { messageId ->
+                                voiceCoordinator.exit()
+                                viewModel.regenerateMessage(messageId)
+                            },
                             onRetryFromError = viewModel::retryFromError,
                             onEditMessage = viewModel::editMessage,
                             onDeleteMessage = viewModel::deleteMessage,
@@ -587,7 +599,10 @@ internal fun AppNavigation(
                             onSummaryRoleChange = viewModel::setSummaryRole,
                             onDeleteSummary = viewModel::deleteConversationSummary,
                             speakingMessageId = speakingMessageId.takeIf { active },
-                            onReadMessage = { messageId, text -> viewModel.speakText(text, messageId) },
+                            onReadMessage = { messageId, text ->
+                                voiceCoordinator.exit()
+                                viewModel.speakText(text, messageId)
+                            },
                             dynamicModels = rememberLocalChatModels(
                                 providers = providers, foreground = active && chatOnTop,
                                 fetch = configurationViewModel::fetchOllamaModels,
@@ -597,7 +612,10 @@ internal fun AppNavigation(
                     val remoteQuickActions = if (remotePage) remoteQuickActions(
                         remote, selectedServer, remoteIdentityReady, serverConnections, remoteWorkspace, navController
                     ) else null
-                    CompositionLocalProvider(LocalRemoteQuickActions provides remoteQuickActions) {
+                    CompositionLocalProvider(
+                        LocalRemoteQuickActions provides remoteQuickActions,
+                        LocalChatVoiceControls provides voiceControls.takeIf { active && chatOnTop },
+                    ) {
                         ChatScreen(
                             backend = backend,
                             conversation = chatPage,
@@ -608,7 +626,10 @@ internal fun AppNavigation(
                             onOpenSkillsSettings = if (remotePage) null else ::openSkillsSettings,
                             featuresLogoImage = appPrefs.featuresLogoImage,
                             autoScroll = appPrefs.autoScroll,
-                            onOpenDrawer = { coroutineScope.launch { drawerState.open() } },
+                            onOpenDrawer = {
+                                voiceCoordinator.exit()
+                                coroutineScope.launch { drawerState.open() }
+                            },
                             onNewChat = { startNewChat() },
                             onOpenTemporaryChat = { startTemporaryChat() },
                             onOpenSettings = { navigate(AppDestination.FEATURES) },
@@ -630,6 +651,8 @@ internal fun AppNavigation(
                     connectorScreens(navController, viewModel, configurationViewModel, customHttpToolsViewModel,
                         appPrefsState, providersState, toolSettingsState, httpToolsState, httpDraft, mcpServersState, mcpDraft,
                         mcpToolsCacheState, mcpToolErrorsState, mcpToolsLoadingState, speechServicesState, activeTestSpeechServiceIdState)
+                    voiceScreens(navController, voiceRepository, voiceRecognition, voicePreferences,
+                        appPrefsState, providersState, providerGroupsState)
                     toolScreens(navController, viewModel, configurationViewModel, settingsViewModel, appPrefsState,
                         providersState, providerGroupsState, toolSettingsState, mcpServersState, speechServicesState)
                     composable(AppDestination.STORAGE.route) {
@@ -650,8 +673,10 @@ internal fun AppNavigation(
                             viewModel.clearAllConversations(chatAttachments.attachments.value)
                         },
                         onResetAllData = {
-                            retainedChats.trimToFraction(0f)
-                            viewModel.deleteAllUserData(chatAttachments.attachments.value)
+                            if (!runCatching(resetApplicationData).getOrDefault(false)) {
+                                Toast.makeText(context, localizedResources.getString(R.string.settings_factory_reset_failed),
+                                    Toast.LENGTH_LONG).show()
+                            }
                         },
                         onRepairProviders = configurationViewModel::repairCorruptProviders)
                     aboutAndLegacyMenuScreens(navController)

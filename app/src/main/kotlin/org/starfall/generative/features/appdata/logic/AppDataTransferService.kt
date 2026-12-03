@@ -41,6 +41,9 @@ import org.starfall.generative.database.repositories.McpRepository
 import org.starfall.generative.database.repositories.ModelRepository
 import org.starfall.generative.database.repositories.ProfileRepository
 import org.starfall.generative.database.repositories.SpeechRepository
+import org.starfall.generative.database.repositories.VoiceRepository
+import org.starfall.generative.integrations.speech.supportsVoiceModel
+import org.starfall.generative.shared.model.VoiceSource
 import org.starfall.generative.shared.helpers.locale.AppLocale
 import org.starfall.generative.database.preferences.AppPreferencesRepository
 import org.starfall.generative.database.preferences.ToolSettingsStore
@@ -65,12 +68,14 @@ class AppDataTransferService(
     private val iconStore: IconStore,
     private val toolFiles: ToolFiles,
     private val remoteMachineService: RemoteMachineService,
-    private val customHttpTools: CustomHttpToolRepository? = null
+    private val customHttpTools: CustomHttpToolRepository? = null,
+    private val voiceRepository: VoiceRepository? = null
 ) {
     private val restoreMutex = Mutex()
     private val agentSkillsStore = AgentSkillsStore(context)
     private val transferScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val transferStateLock = Any()
+    private var exportAwaitingPicker: File? = null
     private val activeExportWrites = mutableSetOf<String>()
     private val _preparingExport = MutableStateFlow(false)
     private val _preparedExport = MutableStateFlow<File?>(null)
@@ -82,7 +87,11 @@ class AppDataTransferService(
 
     internal val exportCacheDirectory: File get() = File(context.cacheDir, "backup-exports")
     internal val recoveryDirectory: File get() = File(context.filesDir, "backup-recovery")
-    internal var applyFaultForTest: ((isRollback: Boolean) -> Unit)? = null
+    internal val pendingRecoveryArchive: File get() = File(recoveryDirectory, "restore-pending.zip")
+    val hasPendingRecovery: Boolean get() = pendingRecoveryArchive.exists()
+    internal enum class RestoreCheckpoint { CATALOGS_AND_HISTORY, SETTINGS_AND_CREDENTIALS, ICONS_AND_MEDIA }
+
+    internal var afterRestoreCheckpointForTest: ((RestoreCheckpoint, isRollback: Boolean) -> Unit)? = null
 
     suspend fun createZipBackup(
         directory: File = exportCacheDirectory,
@@ -92,8 +101,8 @@ class AppDataTransferService(
         // A cold RemoteMachineStore loads/decrypts asynchronously; do not export its placeholder state.
         remoteMachineService.store.awaitInitialized()
         modelRepository.awaitModelConfigurationMemoryWrites()
-        val storedFiles = toolFiles.list().associateBy { it.name }
-        val uploadFiles = toolFiles.listUploads().associateBy { it.name }
+        val storedFiles = toolFiles.backupFiles()
+        val uploadFiles = toolFiles.backupUploads()
         val backedUpFileNames = storedFiles.keys + uploadFiles.keys
         val backup = AppDataBackup(
             exportedAt = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX", Locale.US).format(Date()),
@@ -102,9 +111,11 @@ class AppDataTransferService(
             mcpServers = mcpRepository.loadServersForExport(),
             customHttpTools = customHttpTools?.snapshot().orEmpty(),
             speechServices = speechRepository.allServices.first(),
+            voiceServices = voiceRepository?.allServices?.first(),
             conversations = conversationRepository.conversationList.first().mapNotNull { conversationRepository.loadById(it.id) },
             storedFileNames = storedFiles.keys.sorted(),
             uploadFileNames = uploadFiles.keys.sorted(),
+            recursiveStorage = true,
             generatedMediaNames = toolFiles.generatedMediaNames().filter { it in backedUpFileNames }.sorted(),
             importedMediaNames = toolFiles.importedMediaNames().mapValues { (_, names) ->
                 names.filter { it in backedUpFileNames }
@@ -142,6 +153,9 @@ class AppDataTransferService(
             if (_preparingExport.value || _preparedExport.value != null || _importInProgress.value) {
                 false
             } else {
+                // The document flow only requests a new export with no pending picker.
+                // Release an old claim if the previous Activity was discarded without a result.
+                exportAwaitingPicker = null
                 _preparingExport.value = true
                 true
             }
@@ -172,14 +186,26 @@ class AppDataTransferService(
 
     /** Claims the prepared export archive immediately before launching the system document picker. */
     fun consumePreparedExport(): File? = synchronized(transferStateLock) {
-        _preparedExport.value.also { _preparedExport.value = null }
+        val archive = _preparedExport.value ?: return@synchronized null
+        exportAwaitingPicker = archive
+        _preparedExport.value = null
+        archive
+    }
+
+    fun discardExport(archive: File?) {
+        if (archive == null) return
+        synchronized(transferStateLock) {
+            if (exportAwaitingPicker == archive) exportAwaitingPicker = null
+            if (archive.absolutePath !in activeExportWrites) archive.delete()
+        }
     }
 
     /** Copies [archive] to the user-selected [uri] and always deletes the cached archive afterwards. */
     fun writeExportToUri(uri: Uri, archive: File) {
         val path = archive.absolutePath
         synchronized(transferStateLock) {
-            activeExportWrites += path
+            if (!activeExportWrites.add(path)) return
+            if (exportAwaitingPicker == archive) exportAwaitingPicker = null
         }
         transferScope.launch {
             try {
@@ -192,11 +218,11 @@ class AppDataTransferService(
             } catch (_: Exception) {
                 showToast(R.string.export_write_failed, Toast.LENGTH_LONG)
             } finally {
-                archive.delete()
                 synchronized(transferStateLock) {
+                    archive.delete()
                     activeExportWrites -= path
+                    if (!_preparingExport.value) deleteDirectoryIfEmpty(exportCacheDirectory)
                 }
-                deleteDirectoryIfEmpty(exportCacheDirectory)
             }
         }
     }
@@ -207,22 +233,20 @@ class AppDataTransferService(
     }
 
     private fun cleanupAbandonedExportsInternal(retainedPath: String?, ignorePreparingFlag: Boolean) {
-        val protectedPaths = synchronized(transferStateLock) {
+        synchronized(transferStateLock) {
             if (!ignorePreparingFlag && _preparingExport.value) return
-            buildSet {
+            val protectedPaths = buildSet {
                 addAll(activeExportWrites)
                 _preparedExport.value?.absolutePath?.let(::add)
+                exportAwaitingPicker?.absolutePath?.let(::add)
                 retainedPath?.takeIf { it.isNotBlank() }?.let(::add)
             }
-        }
-        val directory = exportCacheDirectory
-        if (!directory.isDirectory) return
-        directory.listFiles()?.forEach { candidate ->
-            if (candidate.absolutePath !in protectedPaths) {
-                candidate.deleteRecursively()
+            val directory = exportCacheDirectory
+            directory.listFiles()?.forEach { candidate ->
+                if (candidate.absolutePath !in protectedPaths) candidate.deleteRecursively()
             }
+            deleteDirectoryIfEmpty(directory)
         }
-        deleteDirectoryIfEmpty(directory)
     }
 
     /** Runs a picker-selected import on the application transfer scope so recreation cannot abort it. */
@@ -289,11 +313,11 @@ class AppDataTransferService(
         beforeFullRestore: suspend () -> Unit
     ): AppDataImportResult = withContext(Dispatchers.IO) {
         val buffered = if (input is BufferedInputStream) input else BufferedInputStream(input)
-        buffered.mark(4)
-        val signature = ByteArray(4)
-        val read = buffered.read(signature)
+        buffered.mark(2)
+        val firstByte = buffered.read()
+        val secondByte = buffered.read()
         buffered.reset()
-        val isZip = read == 4 && signature[0] == 'P'.code.toByte() && signature[1] == 'K'.code.toByte()
+        val isZip = firstByte == 'P'.code && secondByte == 'K'.code
         if (isZip || fileNameHint.orEmpty().lowercase(Locale.ROOT).endsWith(".zip")) {
             val staging = createStagingDirectory("generative-import-")
             try {
@@ -301,21 +325,24 @@ class AppDataTransferService(
                 restoreFullBackup(backup, beforeFullRestore)
                 AppDataImportResult(itemCount = backup.data.providers.size + backup.data.providerGroups.size +
                     backup.data.mcpServers.size + backup.data.customHttpTools.size + backup.data.speechServices.size + backup.data.conversations.size +
-                    backup.data.profiles.size, fullRestore = true)
+                    backup.data.profiles.size + backup.data.voiceServices.orEmpty().size, fullRestore = true)
             } finally {
                 staging.deleteRecursively()
             }
         } else {
             val raw = buffered.reader(Charsets.UTF_8).use { it.readText() }
             val backup = parseFullAppDataExport(raw, fileNameHint)
-            backup.providers?.let { modelRepository.importProviders(it, backup.providerGroups) }
+            if (backup.providers != null || backup.providerGroups != null) {
+                modelRepository.importProviders(backup.providers.orEmpty(), backup.providerGroups)
+            }
             backup.mcpServers?.let { it.forEach { server -> mcpRepository.saveServer(server) } }
             backup.speechServices?.let { it.forEach { service -> speechRepository.saveService(service) } }
+            backup.voiceServices?.forEach { voiceRepository?.save(it) }
             backup.conversations?.let { it.forEach { conversation -> conversationRepository.saveConversation(conversation) } }
             AppDataImportResult(
                 itemCount = backup.providers.orEmpty().size + backup.providerGroups.orEmpty().size +
                     backup.mcpServers.orEmpty().size + backup.speechServices.orEmpty().size +
-                    backup.conversations.orEmpty().size,
+                    backup.conversations.orEmpty().size + backup.voiceServices.orEmpty().size,
                 fullRestore = false
             )
         }
@@ -329,57 +356,68 @@ class AppDataTransferService(
         validateBackupFiles(imported)
         beforeFullRestore()
 
-        // Keep a private snapshot in filesDir (not evictable cacheDir) so a failed multi-store
-        // restore can roll back, and preserve it if automatic rollback also fails.
-        val safetySnapshot = createZipBackup(directory = recoveryDirectory, prefix = "generative-recovery-")
-        var keepSnapshot = false
-        try {
+        withContext(NonCancellable) {
+            // Recover an earlier incomplete transaction before replacing its only safety snapshot.
+            if (hasPendingRecovery) rollbackPendingRestore()
+            val prepared = createZipBackup(directory = recoveryDirectory, prefix = "restore-preparing-")
+            val safetySnapshot = pendingRecoveryArchive
             try {
-                withContext(NonCancellable) {
-                    applyFullBackup(imported, isRollback = false)
-                }
-            } catch (restoreError: Throwable) {
-                var rollbackError: Throwable? = null
+                java.io.RandomAccessFile(prepared, "rw").use { it.fd.sync() }
+                check(prepared.renameTo(safetySnapshot)) { "Could not commit the restore recovery archive." }
                 try {
-                    withContext(NonCancellable) {
-                        val rollbackDirectory = createStagingDirectory("generative-rollback-")
-                        try {
-                            val previous = FileInputStream(safetySnapshot).use { input ->
-                                readZipBackup(input, rollbackDirectory)
-                            }
-                            validateBackupFiles(previous)
-                            applyFullBackup(previous, isRollback = true)
-                        } finally {
-                            rollbackDirectory.deleteRecursively()
-                        }
+                    applyFullBackup(imported, isRollback = false)
+                } catch (restoreError: Throwable) {
+                    try {
+                        rollbackPendingRestore()
+                    } catch (rollbackError: Throwable) {
+                        val reason = restoreError.message?.takeIf { it.isNotBlank() }
+                            ?: restoreError::class.simpleName ?: "unknown error"
+                        throw IllegalStateException(
+                            "Restore failed ($reason) and automatic rollback also failed; " +
+                                "app data may be inconsistent. A recovery archive was kept at ${safetySnapshot.absolutePath}.",
+                            restoreError
+                        ).also { it.addSuppressed(rollbackError) }
                     }
-                } catch (error: Throwable) {
-                    rollbackError = error
+                    throw restoreError
                 }
-
-                if (rollbackError != null) {
-                    keepSnapshot = true
-                    val reason = restoreError.message?.takeIf { it.isNotBlank() }
-                        ?: restoreError::class.simpleName
-                        ?: "unknown error"
-                    throw IllegalStateException(
-                        "Restore failed ($reason) and automatic rollback also failed; " +
-                            "app data may be inconsistent. A recovery archive was kept at ${safetySnapshot.absolutePath}.",
-                        restoreError
-                    ).also { it.addSuppressed(rollbackError) }
-                }
-                throw restoreError
-            }
-        } finally {
-            if (!keepSnapshot) {
-                safetySnapshot.delete()
+                finishPendingRestore()
+            } finally {
+                prepared.delete()
                 deleteDirectoryIfEmpty(recoveryDirectory)
             }
         }
     }
 
+    /** A committed safety archive survives process death until restore or rollback finishes. */
+    suspend fun recoverInterruptedRestore() = withContext(Dispatchers.IO) {
+        restoreMutex.withLock {
+            recoveryDirectory.listFiles().orEmpty().filter { it.name.startsWith("restore-preparing-") }
+                .forEach { it.delete() }
+            if (hasPendingRecovery) withContext(NonCancellable) { rollbackPendingRestore() }
+            deleteDirectoryIfEmpty(recoveryDirectory)
+        }
+    }
+
+    private suspend fun rollbackPendingRestore() {
+        val staging = createStagingDirectory("generative-rollback-")
+        try {
+            val previous = FileInputStream(pendingRecoveryArchive).use { readZipBackup(it, staging) }
+            validateBackupFiles(previous)
+            applyFullBackup(previous, isRollback = true)
+            finishPendingRestore()
+        } finally {
+            staging.deleteRecursively()
+        }
+    }
+
+    private fun finishPendingRestore() {
+        check(pendingRecoveryArchive.delete()) { "Could not finish the restore recovery transaction." }
+    }
+
     private fun validateBackupFiles(imported: ZipAppDataBackup) {
         val data = imported.data
+        val voiceIds = data.voiceServices.orEmpty().map { it.id }
+        require(voiceIds.distinct().size == voiceIds.size) { "The backup contains duplicate voice service IDs." }
         data.customHttpTools.forEach { it.validate() }
         require(data.customHttpTools.map { it.id }.distinct().size == data.customHttpTools.size) {
             "The backup contains duplicate Custom HTTP Tool IDs."
@@ -391,11 +429,18 @@ class AppDataTransferService(
             "The SSH identity files in the backup do not match its manifest."
         }
         require(data.storedFileNames.toSet() == imported.toolFiles.keys &&
-            data.uploadFileNames.toSet() == imported.uploadFiles.keys &&
-            (imported.toolFiles.keys intersect imported.uploadFiles.keys).isEmpty()) {
+            data.uploadFileNames.toSet() == imported.uploadFiles.keys) {
             "The stored files in the backup do not match its manifest."
         }
+        listOf(imported.toolFiles.keys, imported.uploadFiles.keys, imported.skillFiles.keys).forEach { paths ->
+            require(paths.none { path ->
+                path.indices.any { index -> path[index] == '/' && path.substring(0, index) in paths }
+            }) { "The backup uses the same path as a file and a directory." }
+        }
         val allBackedUpFiles = imported.toolFiles.keys + imported.uploadFiles.keys
+        require(data.recursiveStorage || allBackedUpFiles.none { '/' in it }) {
+            "The backup lists nested files without recursive storage metadata."
+        }
         require(data.generatedMediaNames.all { it in allBackedUpFiles } &&
             data.importedMediaNames.values.flatten().all { it in allBackedUpFiles }) {
             "Media ownership references files missing from the backup."
@@ -410,39 +455,58 @@ class AppDataTransferService(
     }
 
     private suspend fun applyFullBackup(imported: ZipAppDataBackup, isRollback: Boolean) {
-        val data = imported.data
+        // Restore and rollback use the same order. The catalog must exist before resolving
+        // settings and credentials, and history is needed to rebuild media ownership.
+        restoreCatalogsAndHistory(imported.data)
+        afterRestoreCheckpointForTest?.invoke(RestoreCheckpoint.CATALOGS_AND_HISTORY, isRollback)
+        restoreSettingsAndCredentials(imported)
+        afterRestoreCheckpointForTest?.invoke(RestoreCheckpoint.SETTINGS_AND_CREDENTIALS, isRollback)
+        restoreIconsAndMedia(imported)
+        afterRestoreCheckpointForTest?.invoke(RestoreCheckpoint.ICONS_AND_MEDIA, isRollback)
+        remoteMachineService.replaceState(imported.data.remoteMachines, imported.remoteIdentityFiles)
+    }
+
+    private suspend fun restoreCatalogsAndHistory(data: AppDataBackup) {
         modelRepository.replaceAll(data.providers, data.providerGroups)
         mcpRepository.replaceAll(data.mcpServers)
         customHttpTools?.replaceAll(data.customHttpTools)
         speechRepository.replaceAll(data.speechServices)
+        data.voiceServices?.let { voiceRepository?.replaceAll(it) }
         profileRepository.replaceAll(data.profiles)
         conversationRepository.replaceAll(data.conversations)
-        applyFaultForTest?.invoke(isRollback)
-        preferencesRepository.replace(data.appPreferences)
-        // Restore the original SKILL.md and all optional resources after the preference snapshot
-        // recreates skill directories. Do not trust ZIP paths beyond the validated member names.
-        imported.skillFiles.forEach { (path, source) ->
-            val root = File(context.filesDir, AgentSkillsStore.DIRECTORY_NAME).canonicalFile
-            val skillRoot = File(root, path.substringBefore('/')).canonicalFile
-            val destination = File(root, path)
-            require(skillRoot.parentFile == root &&
-                destination.canonicalFile.toPath().startsWith(skillRoot.toPath()) &&
-                destination.canonicalFile != skillRoot) {
-                "Unsafe restored skill path"
-            }
-            val parent = requireNotNull(destination.parentFile) { "Unsafe restored skill path" }
-            check(parent.mkdirs() || parent.isDirectory)
-            source.inputStream().use { input -> destination.outputStream().use { input.copyTo(it) } }
-        }
+    }
+
+    private suspend fun restoreSettingsAndCredentials(imported: ZipAppDataBackup) {
+        val data = imported.data
+        // Legacy archives have no voice catalog. Keep local services and settings in that case.
+        val voicePrefs = if (data.voiceServices == null) preferencesRepository.appPreferencesFlow.first()
+            else data.appPreferences
+        val restoredVoice = voiceRepository?.allServices?.first()
+            ?.firstOrNull { it.id == voicePrefs.selectedVoiceServiceId }
+        val provider = data.providers.firstOrNull { it.id == restoredVoice?.providerId }
+        val selectedVoice = restoredVoice?.takeIf {
+            it.source == VoiceSource.SYSTEM || provider?.let { p ->
+                supportsVoiceModel(p, it.modelId.orEmpty())
+            } == true
+        }?.id
+        preferencesRepository.replace(data.appPreferences.copy(
+            selectedVoiceServiceId = selectedVoice,
+            showVoiceAsGrid = voicePrefs.showVoiceAsGrid,
+            voiceModeEnabled = voicePrefs.voiceModeEnabled,
+            voiceAutoSendDelaySeconds = voicePrefs.voiceAutoSendDelaySeconds
+        ), skillFiles = imported.skillFiles)
         toolSettingsStore.replace(data.toolSettings)
         modelRepository.importAccountCredentials(data.accountCredentials)
         mcpRepository.importOAuthTokens(data.mcpOAuthTokens)
         modelRepository.awaitModelConfigurationMemoryWrites()
         modelRepository.importModelConfigurationMemory(data.modelConfigurationMemory)
         restoreRemoteTerminalPreferences(data.remoteTerminalPreferences)
+    }
+
+    private suspend fun restoreIconsAndMedia(imported: ZipAppDataBackup) {
+        val data = imported.data
         iconStore.restore(data.icons, imported.iconFiles)
-        toolFiles.clearAll()
-        toolFiles.clearUploads()
+        toolFiles.clearForRestore(recursive = data.recursiveStorage)
         imported.toolFiles.forEach { (name, file) ->
             FileInputStream(file).use { toolFiles.restore(name, it) }
         }
@@ -452,7 +516,6 @@ class AppDataTransferService(
         // Older backups lack provenance; rebuild generated ownership from conversation history.
         toolFiles.replaceMediaProvenance(data.generatedMediaNames, data.importedMediaNames)
         toolFiles.markGeneratedMedia(conversationRepository.generatedFileReferences())
-        remoteMachineService.replaceState(data.remoteMachines, imported.remoteIdentityFiles)
     }
 
     private suspend fun localizedContext(): Context {

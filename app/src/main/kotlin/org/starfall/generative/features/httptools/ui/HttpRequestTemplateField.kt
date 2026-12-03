@@ -1,7 +1,6 @@
 package org.starfall.generative.features.httptools.ui
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -11,8 +10,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import kotlinx.serialization.json.*
@@ -23,8 +20,10 @@ import org.starfall.generative.features.httptools.logic.unknownHttpRequestParame
 import org.starfall.generative.shared.ui.dialogs.AlertDialog
 import org.starfall.generative.shared.ui.icons.Icons
 import org.starfall.generative.shared.ui.icons.SharedIcon
+import org.starfall.generative.shared.ui.inputs.LiteralKeyboardOptions
 import org.starfall.generative.shared.ui.inputs.TemplateAutocompleteMenu
 import org.starfall.generative.shared.ui.inputs.SelectionDropdown
+import org.starfall.generative.shared.ui.inputs.WithLiteralInputPolicy
 import org.starfall.generative.shared.ui.inputs.selectAllOnTripleClick
 
 @Composable
@@ -76,18 +75,19 @@ internal fun HttpRequestTemplateField(
                     color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
             }
         ) { completionModifier ->
-            OutlinedTextField(value = field, onValueChange = {
-                field = it.copy(composition = null)
-                onChange(it.text)
-            }, modifier = Modifier.fillMaxWidth().testTag(tag).then(completionModifier).selectAllOnTripleClick {
-                field = field.copy(selection = TextRange(0, field.text.length), composition = null)
-            }, readOnly = readOnly, isError = invalid, minLines = 3,
-                textStyle = LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace),
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None,
-                    autoCorrectEnabled = false, keyboardType = KeyboardType.Password),
-                supportingText = if (invalid) { { Text(stringResource(if (unknown) R.string.http_request_parameter_invalid
-                    else if (headers) R.string.http_request_headers_invalid
-                    else if (objectOnly) R.string.http_request_object_invalid else R.string.http_request_json_invalid)) } } else null)
+            WithLiteralInputPolicy(LiteralKeyboardOptions, privateImeInput = headers) {
+                OutlinedTextField(value = field, onValueChange = {
+                    field = it.copy(composition = null)
+                    onChange(it.text)
+                }, modifier = Modifier.fillMaxWidth().testTag(tag).then(completionModifier).selectAllOnTripleClick {
+                    field = field.copy(selection = TextRange(0, field.text.length), composition = null)
+                }, readOnly = readOnly, isError = invalid, minLines = 3,
+                    textStyle = LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace),
+                    keyboardOptions = LiteralKeyboardOptions,
+                    supportingText = if (invalid) { { Text(stringResource(if (unknown) R.string.http_request_parameter_invalid
+                        else if (headers) R.string.http_request_headers_invalid
+                        else if (objectOnly) R.string.http_request_object_invalid else R.string.http_request_json_invalid)) } } else null)
+            }
         }
     }
     if (inserting) AlertDialog(onDismissRequest = { inserting = false },

@@ -10,6 +10,7 @@ import org.starfall.generative.shared.model.Conversation
 import org.starfall.generative.shared.model.McpInfo
 import org.starfall.generative.shared.model.RemoteMachineState
 import org.starfall.generative.shared.model.SpeechService
+import org.starfall.generative.shared.model.VoiceService
 import org.starfall.generative.shared.model.ToolSettings
 import org.starfall.generative.shared.model.provider.ModelProvider
 import org.starfall.generative.shared.model.provider.ProviderGroup
@@ -41,7 +42,9 @@ data class AppDataBackup(
     val icons: IconStoreState = IconStoreState(),
     val accountCredentials: Map<String, Map<String, JsonObject>> = emptyMap(),
     val mcpOAuthTokens: Map<String, JsonObject> = emptyMap(),
-    val modelConfigurationMemory: Map<String, JsonObject> = emptyMap()
+    val modelConfigurationMemory: Map<String, JsonObject> = emptyMap(),
+    val voiceServices: List<VoiceService>? = null,
+    val recursiveStorage: Boolean = false
 ) {
     companion object {
         const val CURRENT_FORMAT_VERSION = 3

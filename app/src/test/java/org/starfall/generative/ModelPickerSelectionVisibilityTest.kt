@@ -59,7 +59,7 @@ class ModelPickerSelectionVisibilityTest {
 
     @Test fun hiddenProvidersAreAbsentFromPickerEvenWhenSelectedOrSearched() {
         val hidden = selected.copy(isHidden = true)
-        val visible = other.copy(id = "visible", groupId = null)
+        val visible = other.copy(id = "visible", name = "Visible provider", groupId = null)
         val providers = listOf(hidden, visible)
 
         fun entries(query: String = "", folderId: String? = null) = computeModelPickerItems(

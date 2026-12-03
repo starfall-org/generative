@@ -15,7 +15,7 @@ import kotlinx.serialization.json.*
 import androidx.compose.ui.text.TextRange
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [28], qualifiers = "w420dp-h1000dp-xhdpi")
+@Config(sdk = [28], qualifiers = "w320dp-h1000dp-xhdpi")
 class CustomHttpToolEditorUiTest {
     @get:Rule val compose = createComposeRule()
 

@@ -57,10 +57,15 @@ class ConversationDrawerProjectActionTest {
         compose.runOnIdle { remote = true }
         header.assertTextEquals("My runtime")
         compose.onNodeWithTag("drawer_media_card").assertDoesNotExist()
-        val instructions = compose.onNodeWithText("Instructions").fetchSemanticsNode().boundsInRoot
+        compose.onNodeWithTag("drawer_instructions_header").assertDoesNotExist()
+        header.performClick()
+        val instructions = compose.onNodeWithTag("drawer_instructions_header").fetchSemanticsNode().boundsInRoot
         val terminal = compose.onNodeWithTag("drawer_terminal_card").fetchSemanticsNode().boundsInRoot
         val workspace = compose.onNodeWithTag("drawer_workspace_card").fetchSemanticsNode().boundsInRoot
         assertTrue(instructions.top < terminal.top && terminal.top < workspace.top)
+        compose.onNodeWithTag("drawer_remote_selected_machine").assertDoesNotExist()
+        header.performClick()
+        compose.onNodeWithTag("drawer_instructions_header").assertDoesNotExist()
         compose.onNodeWithText("Terminal").performClick()
         compose.runOnIdle {
             assertEquals(1, terminalOpened)

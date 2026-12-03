@@ -33,17 +33,20 @@ private fun tone(color: Color, lightness: Float, maxSaturation: Float = 0.85f): 
 }
 
 /** Move vivid seeds only as far as necessary to keep text contrast at least 4.5:1. */
-private fun accessibleAccent(seed: Color, dark: Boolean): Color {
-    val foreground = if (dark) tone(seed, 0.12f) else Color.White
-    var lightness = if (dark) 0.80f else 0.35f
+private fun contrastSafeTone(seed: Color, foreground: Color, start: Float, lighten: Boolean): Color {
+    var lightness = start
     var output = tone(seed, lightness)
     while (ColorUtils.calculateContrast(foreground.toArgb(), output.toArgb()) < 4.5 &&
         lightness in 0.05f..0.95f) {
-        lightness += if (dark) 0.02f else -0.02f
+        lightness += if (lighten) 0.02f else -0.02f
         output = tone(seed, lightness)
     }
     return output
 }
+
+private fun accessibleAccent(seed: Color, dark: Boolean): Color =
+    contrastSafeTone(seed, if (dark) tone(seed, 0.12f) else Color.White,
+        start = if (dark) 0.80f else 0.35f, lighten = dark)
 
 /** Material roles share the same selected hues, but use contrast-safe tones in each mode. */
 fun customColorScheme(palette: CustomPalette, dark: Boolean): ColorScheme {
@@ -56,11 +59,14 @@ fun customColorScheme(palette: CustomPalette, dark: Boolean): ColorScheme {
     val tertiaryAccent = accessibleAccent(tertiary, dark)
     return if (dark) darkColorScheme(
         primary = primaryAccent, onPrimary = tone(primary, 0.12f),
-        primaryContainer = tone(primary, 0.28f), onPrimaryContainer = tone(primary, 0.94f),
+        primaryContainer = contrastSafeTone(primary, tone(primary, 0.94f), 0.28f, lighten = false),
+        onPrimaryContainer = tone(primary, 0.94f),
         secondary = secondaryAccent, onSecondary = tone(secondary, 0.12f),
-        secondaryContainer = tone(secondary, 0.28f), onSecondaryContainer = tone(secondary, 0.94f),
+        secondaryContainer = contrastSafeTone(secondary, tone(secondary, 0.94f), 0.28f, lighten = false),
+        onSecondaryContainer = tone(secondary, 0.94f),
         tertiary = tertiaryAccent, onTertiary = tone(tertiary, 0.12f),
-        tertiaryContainer = tone(tertiary, 0.28f), onTertiaryContainer = tone(tertiary, 0.94f),
+        tertiaryContainer = contrastSafeTone(tertiary, tone(tertiary, 0.94f), 0.28f, lighten = false),
+        onTertiaryContainer = tone(tertiary, 0.94f),
         background = tone(neutral, 0.075f, 0.10f), onBackground = tone(neutral, 0.92f, 0.10f),
         surface = tone(neutral, 0.075f, 0.10f), onSurface = tone(neutral, 0.92f, 0.10f),
         surfaceVariant = tone(neutral, 0.26f, 0.14f), onSurfaceVariant = tone(neutral, 0.80f, 0.14f)

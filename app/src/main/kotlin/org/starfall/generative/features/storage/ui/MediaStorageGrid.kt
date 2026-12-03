@@ -35,13 +35,12 @@ import org.starfall.generative.shared.subfeatures.media.ui.MediaViewer
 import org.starfall.generative.shared.subfeatures.media.ui.isPreviewableMedia
 import org.starfall.generative.shared.subfeatures.media.ui.mediaMimeType
 import org.starfall.generative.shared.subfeatures.media.ui.mediaThumbnail
-import org.starfall.generative.shared.ui.sheets.ContentSheet
 import org.starfall.generative.features.storage.logic.listMediaStorageFiles
 import org.starfall.generative.features.storage.logic.deleteMediaStorageFiles
 
-/** Quick media browsing from the drawer, with the same three-column layout as profile photos. */
+/** Inline three-column media browser, bounded to three rows regardless of library size. */
 @Composable
-fun MediaStorageSheet(store: ToolFiles, onDismiss: () -> Unit) {
+fun MediaStorageGrid(store: ToolFiles) {
     val revision by ToolFiles.revision.collectAsStateWithLifecycle()
     var media by remember(store) { mutableStateOf<List<StoredMedia>?>(null) }
     var viewingFile by remember { mutableStateOf<File?>(null) }
@@ -54,41 +53,36 @@ fun MediaStorageSheet(store: ToolFiles, onDismiss: () -> Unit) {
         }
         if (viewingFile != null && media.orEmpty().none { it.file == viewingFile }) viewingFile = null
     }
-    ContentSheet(
-        onDismissRequest = onDismiss,
-        fixedHeightFraction = 0.82f,
-        contentBehindNavigationBar = true
-    ) {
-        Column(Modifier.fillMaxSize().padding(horizontal = 16.dp).testTag("media-storage-sheet")) {
-            if (media.isNullOrEmpty()) {
-                Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                    if (media == null) LoadingIndicator()
-                    else Text(stringResource(R.string.storage_media_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            } else {
-                FadingLazyVerticalGrid(
-                    columns = GridCells.Fixed(3),
-                    modifier = Modifier.fillMaxWidth().weight(1f).testTag("media-storage-grid"),
-                    contentPadding = PaddingValues(
-                        bottom = WindowInsets.safeDrawing.asPaddingValues().calculateBottomPadding() + 8.dp
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    items(media.orEmpty(), key = { it.file.absolutePath }) { item ->
-                        MediaStorageTile(item) { viewingFile = item.file }
-                    }
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(8.dp).testTag("media-storage-content")) {
+        if (media.isNullOrEmpty()) {
+            Box(Modifier.fillMaxWidth().heightIn(min = 72.dp), contentAlignment = Alignment.Center) {
+                if (media == null) LoadingIndicator()
+                else Text(stringResource(R.string.storage_media_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        } else {
+            val spacing = 4.dp
+            val tileSize = (maxWidth - spacing * 2).coerceAtLeast(0.dp) / 3
+            val visibleRows = ((media.orEmpty().size + 2) / 3).coerceAtMost(3)
+            FadingLazyVerticalGrid(
+                columns = GridCells.Fixed(3),
+                modifier = Modifier.fillMaxWidth()
+                    .height(tileSize * visibleRows + spacing * (visibleRows - 1))
+                    .testTag("media-storage-grid"),
+                verticalArrangement = Arrangement.spacedBy(spacing),
+                horizontalArrangement = Arrangement.spacedBy(spacing)
+            ) {
+                items(media.orEmpty(), key = { it.file.absolutePath }) { item ->
+                    MediaStorageTile(item) { viewingFile = item.file }
                 }
             }
         }
-        // Attach the viewer to the sheet's window so it opens above the modal surface.
-        viewingFile?.let { file ->
-            MediaViewer(
-                store = store, file = file,
-                onDelete = { deleteMediaStorageFiles(store, listOf(file)) },
-                onDismiss = { viewingFile = null }
-            )
-        }
+    }
+    viewingFile?.let { file ->
+        MediaViewer(
+            store = store, file = file,
+            onDelete = { deleteMediaStorageFiles(store, listOf(file)) },
+            onDismiss = { viewingFile = null }
+        )
     }
 }
 

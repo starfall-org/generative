@@ -103,7 +103,7 @@ class McpOAuthServiceTest {
                 auth = McpAuthorization(method = McpAuthMethod.OAUTH2)
             )
 
-            val authorized = oauth.authorize(info)
+            val authorized = withStartedOAuthCallbackService { oauth.authorize(info) }
             assertTrue(authorized.auth.oauthAuthorized)
             assertNull(authorized.auth.value)
             assertNull(authorized.auth.oauthClientId)
@@ -195,7 +195,7 @@ class McpOAuthServiceTest {
                 auth = McpAuthorization(method = McpAuthMethod.OAUTH2, oauthClientId = "configured-client")
             )
 
-            val authorized = oauth.authorize(info)
+            val authorized = withStartedOAuthCallbackService { oauth.authorize(info) }
             assertTrue(authorized.auth.oauthAuthorized)
             assertEquals(resource, opened.get().getQueryParameter("resource"))
             assertEquals(resource, tokenRequest.get()["resource"])

@@ -1,6 +1,7 @@
 package org.starfall.generative.integrations.modelapis.sdk
 
 import com.openai.client.OpenAIClientImpl
+import com.openai.core.http.ProxyAuthenticator
 import com.anthropic.client.okhttp.AnthropicOkHttpClient
 import com.google.genai.Client
 import com.google.genai.types.ClientOptions
@@ -20,6 +21,7 @@ import org.starfall.generative.shared.model.generation.*
 import org.starfall.generative.shared.model.language.*
 import org.starfall.generative.shared.model.provider.*
 import org.starfall.generative.shared.subfeatures.media.logic.AttachmentResolver
+import org.starfall.generative.shared.helpers.networking.proxyRoute
 import java.time.Duration
 import org.starfall.generative.integrations.modelapis.attachments.PreparedAttachment
 import org.starfall.generative.integrations.modelapis.attachments.AttachmentMessages
@@ -76,7 +78,12 @@ internal class OfficialProviderSdk(
     }
 
     internal fun openAi(provider: ModelProvider) = OpenAIClientImpl(com.openai.core.ClientOptions.builder().apply {
-        val transport = com.openai.client.okhttp.OkHttpClient.builder().timeout(Duration.ofMinutes(2)).build()
+        val transport = com.openai.client.okhttp.OkHttpClient.builder().timeout(Duration.ofMinutes(2)).apply {
+            provider.config.proxyRoute()?.let { route ->
+                proxy(route.proxy)
+                route.username?.let { proxyAuthenticator(ProxyAuthenticator.basic(it, route.password)) }
+            }
+        }.build()
         httpClient(object : com.openai.core.http.HttpClient by transport {
             override fun execute(request: com.openai.core.http.HttpRequest,
                                  requestOptions: com.openai.core.RequestOptions): com.openai.core.http.HttpResponse {

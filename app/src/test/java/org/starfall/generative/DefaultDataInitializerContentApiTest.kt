@@ -142,11 +142,11 @@ class DefaultDataInitializerContentApiTest {
             preferences.setMcpPresetsInitialized(true)
             preferences.setContentApiPresetInitialized(true)
 
-            val mcpRepository = McpRepository(database, McpService(ToolHttp()))
+            val mcpRepository = McpRepository(database, McpService(ToolHttp()),
+                contentApiMcpUrl = server.url("/mcp").toString())
             mcpRepository.saveServer(McpInfo(
                 id = "content-api",
-                name = "Content API",
-                url = server.url("/mcp").toString()
+                name = "Content API"
             ))
             val initializer = DefaultDataInitializer(
                 ModelRepository(database, AiService(context)),

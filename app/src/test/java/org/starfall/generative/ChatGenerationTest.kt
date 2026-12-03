@@ -686,6 +686,19 @@ class ChatGenerationTest {
         assertTrue(saved.messages[1].activeVersion.processingFinishedAt != null)
     }
 
+    @Test fun anEditedOrRemovedPendingMessageDoesNotEnterTheConversation() = runBlocking {
+        var saved: Conversation? = null
+        val runner = ChatGeneration(CoroutineScope(coroutineContext + Dispatchers.Unconfined), { saved = it }, {})
+        runner.startEvents(conversation(), "a1", flow {
+            emit(GenerationEvent.Text("Before "))
+            emit(GenerationEvent.UserMessage(message("u2", ChatRole.USER, "Stale queued text")) { false })
+            emit(GenerationEvent.Text("after"))
+        })
+        runner.awaitCompletion()
+        assertEquals(listOf("u1", "a1"), saved!!.messages.map { it.id })
+        assertEquals("Before after", saved!!.messages.last().content)
+    }
+
     @Test fun failureRetainsPartialResponseAndReleasesBusyState() = runBlocking {
         var saved: Conversation? = null
         val runner = ChatGeneration(CoroutineScope(coroutineContext + Dispatchers.Unconfined), { saved = it }, {})

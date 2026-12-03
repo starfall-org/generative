@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Checkbox
@@ -28,8 +27,7 @@ import androidx.compose.ui.res.stringResource
 import org.starfall.generative.shared.ui.dialogs.Dialog
 import org.starfall.generative.shared.ui.dialogs.RadioSelectionDialog
 import org.starfall.generative.shared.ui.dialogs.RadioSelectionOption
-import org.starfall.generative.shared.ui.icons.Icons
-import org.starfall.generative.shared.ui.icons.SharedIcon
+import org.starfall.generative.shared.ui.layout.SettingsActionPreference
 import org.starfall.generative.shared.ui.inputs.OutlinedTextField
 
 internal data class SettingsChoice<T>(val value: T, val label: String, val description: String? = null)
@@ -52,35 +50,6 @@ internal fun <T> SettingsChoicePreference(
             onSelected(choice)
             open = false
         }
-    }
-}
-
-@Composable
-internal fun SettingsActionPreference(
-    title: String,
-    summary: String? = null,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    onClick: () -> Unit
-) {
-    Row(
-        modifier = modifier.fillMaxWidth()
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(vertical = 10.dp, horizontal = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium,
-                color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
-            if (!summary.isNullOrBlank()) {
-                Text(summary, style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-        SharedIcon(Icons.Outlined.ChevronRight, contentDescription = null,
-            modifier = Modifier.size(20.dp),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

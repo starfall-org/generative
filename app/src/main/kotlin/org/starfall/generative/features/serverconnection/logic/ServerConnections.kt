@@ -32,6 +32,7 @@ import org.starfall.generative.integrations.generativeserver.GenerativeServerHtt
 import org.starfall.generative.integrations.generativeserver.GenerativeServerInvitation
 import org.starfall.generative.integrations.generativeserver.GenerativeServerSessions
 import org.starfall.generative.integrations.generativeserver.GenerativeServerSshTransport
+import org.starfall.generative.integrations.generativeserver.GenerativeServerTransport
 import org.starfall.generative.integrations.remote.RemoteMachineService
 import org.starfall.generative.integrations.opencode.OpenCodeAuthentication
 import org.starfall.generative.integrations.opencode.OpenCodeCredentials
@@ -165,12 +166,21 @@ class ServerConnections(val repository: ServerConnectionRepository, private val 
     }
 
     /** The picker reads public metadata only. Resolve a single credential after selection. */
-    internal suspend fun localImportItems(providers: Boolean): List<LocalImportItem> =
-        if (providers) localModels?.allProviders?.first().orEmpty().map {
-            LocalImportItem(it.id, it.name, it.type.displayName, it.icon)
-        } else localMcp?.allServers?.first().orEmpty().map {
+    internal suspend fun localImportItems(providers: Boolean): List<LocalImportItem> {
+        if (!providers) return localMcp?.allServers?.first().orEmpty().map {
             LocalImportItem(it.id, it.name, it.protocol.name, it.icon)
         }
+        val source = localModels ?: return emptyList()
+        val groups = source.allGroups.first().associateBy { it.id }
+        return source.allProviders.first()
+            .sortedWith(compareBy<ModelProvider> { it.groupId?.let(groups::get)?.sortOrder ?: Int.MAX_VALUE }
+                .thenBy { it.groupId?.let(groups::get)?.name.orEmpty().lowercase() }
+                .thenBy { it.sortOrder }.thenBy { it.name.lowercase() })
+            .map {
+                val group = it.groupId?.let(groups::get)
+                LocalImportItem(it.id, it.name, it.type.displayName, it.icon, group?.id, group?.name)
+            }
+    }
 
     /** Check server support before reading any local credentials. */
     internal suspend fun localImportKinds(id: String): List<Boolean> {
@@ -268,17 +278,21 @@ class ServerConnections(val repository: ServerConnectionRepository, private val 
             draft.transport == "opencode" && needsCredentials ->
                 saveOpenCode(current, draft.name, draft.endpoint, draft.username, draft.password, draft.authUrl)
             current == null ->
-                pair(draft.name, draft.invitation, draft.transport, draft.sshMachineId, draft.allowLocalProviders)
+                pair(draft.name, draft.invitation, draft.transport, draft.sshMachineId, draft.allowLocalProviders,
+                    draft.allowLocalMcpConnectors, draft.dataTransport, draft.tcpEndpoint)
             needsCredentials -> {
-                rePair(current, draft.name, draft.invitation, draft.transport, draft.sshMachineId, draft.allowLocalProviders)
+                rePair(current, draft.name, draft.invitation, draft.transport, draft.sshMachineId, draft.allowLocalProviders,
+                    draft.allowLocalMcpConnectors, draft.dataTransport, draft.tcpEndpoint)
                 mutableSshSetups.update { it - current.id }
             }
-            else -> rename(current, draft.name, draft.allowLocalProviders)
+            else -> repository.rename(current.id, draft.name, draft.allowLocalProviders, draft.allowLocalMcpConnectors,
+                draft.dataTransport, draft.tcpEndpoint.takeIf { draft.dataTransport == GenerativeServerTransport.TCP })
         }
     }
 
     private suspend fun saveAndSetUpSsh(draft: ServerConnectionDraft, current: ServerConnectionProfile?) {
         val id = current?.id ?: UUID.randomUUID().toString()
+        val dataTransport = draft.dataTransport ?: GenerativeServerTransport.STDIO
         synchronized(mutableSshSetups) {
             require(mutableSshSetups.value[id] != SshSetupStatus.RUNNING) { "SSH setup already running" }
             mutableSshSetups.update { it + (id to SshSetupStatus.RUNNING) }
@@ -290,17 +304,18 @@ class ServerConnections(val repository: ServerConnectionRepository, private val 
                 val machine = sshMachine(remote, draft.sshMachineId)
                 if (current?.isPaired == true) {
                     // Keep the active identity and route until the replacement has been verified.
-                    rename(current, draft.name, draft.allowLocalProviders)
+                    rename(current, draft.name, draft.allowLocalProviders, draft.allowLocalMcpConnectors)
                 } else {
                     repository.saveUnpairedSsh(id, draft.name, machine.sshEndpoint(), machine.id,
-                        draft.allowLocalProviders)
+                        draft.allowLocalProviders, draft.allowLocalMcpConnectors, dataTransport, draft.tcpEndpoint)
                 }
                 val expected = requireNotNull(repository.profile(id))
                 saved.complete(Unit)
 
                 sshSetupLock.withLock {
                     val paired = GenerativeServerSshTransport.pair(remote, machine.id)
-                    repository.completeSshSetup(expected, machine.sshEndpoint(), machine.id, paired.identity)
+                    repository.completeSshSetup(expected, machine.sshEndpoint(), machine.id, paired.identity,
+                        dataTransport, draft.tcpEndpoint.ifBlank { paired.endpoint })
                     if (current?.isPaired == true) clearCachedConversations(id)
                 }
                 mutableSshSetups.update { it - id }
@@ -328,25 +343,31 @@ class ServerConnections(val repository: ServerConnectionRepository, private val 
 
     private fun RemoteMachine.sshEndpoint() = "ssh://${username}@${host}:${port}"
 
-    suspend fun pair(name: String, url: String, transport: String = "http", sshMachineId: String = "", allowLocalProviders: Boolean = false) {
+    suspend fun pair(name: String, url: String, transport: String = "http", sshMachineId: String = "", allowLocalProviders: Boolean = false,
+        allowLocalMcpConnectors: Boolean = false, dataTransport: GenerativeServerTransport? = null, tcpEndpoint: String = "") {
         require(name.isNotBlank())
         val id = UUID.randomUUID().toString()
         if (transport == "ssh") {
             val remote = requireNotNull(remote)
             val machine = sshMachine(remote, sshMachineId)
-            val identity = GenerativeServerSshTransport.pair(remote, machine.id)
+            val paired = GenerativeServerSshTransport.pair(remote, machine.id)
             repository.save(id, name, machine.sshEndpoint(),
-                "", identity.identity, "ssh", machine.id, allowLocalProviders)
+                "", paired.identity, "ssh", machine.id, allowLocalProviders, allowLocalMcpConnectors,
+                dataTransport, tcpEndpoint.ifBlank { paired.endpoint })
         } else {
             require(transport == "http")
             val invitation = GenerativeServerInvitation.parse(url)
             val identity = GenerativeServerHttpTransport(invitation).pairAsync()
-            repository.save(id, name, invitation.endpoint.toString(), invitation.pin, identity, allowLocalProviders = allowLocalProviders)
+            repository.save(id, name, invitation.endpoint.toString(), invitation.pin, identity, allowLocalProviders = allowLocalProviders,
+                allowLocalMcpConnectors = allowLocalMcpConnectors, dataTransport = dataTransport)
         }
     }
     /** A rotated credential may access only the same server, never another owner's chats. */
     suspend fun rePair(profile: ServerConnectionProfile, name: String, url: String,
-        transport: String = "http", sshMachineId: String = "", allowLocalProviders: Boolean = profile.allowLocalProviders) {
+        transport: String = "http", sshMachineId: String = "", allowLocalProviders: Boolean = profile.allowLocalProviders,
+        allowLocalMcpConnectors: Boolean = profile.allowLocalMcpConnectors,
+        dataTransport: GenerativeServerTransport? = profile.dataTransport?.takeIf { it.pairingProtocol == transport },
+        tcpEndpoint: String = "") {
         require(name.isNotBlank())
         if (transport == "ssh") {
             val remote = requireNotNull(remote)
@@ -354,13 +375,15 @@ class ServerConnections(val repository: ServerConnectionRepository, private val 
             val paired = GenerativeServerSshTransport.pair(remote, machine.id)
             require(!profile.isPaired || paired.identity.serverId == profile.serverId) { "Different Generative Server; create a new connection" }
             repository.save(profile.id, name, machine.sshEndpoint(),
-                "", paired.identity, "ssh", machine.id, allowLocalProviders)
+                "", paired.identity, "ssh", machine.id, allowLocalProviders, allowLocalMcpConnectors,
+                dataTransport, tcpEndpoint.ifBlank { paired.endpoint })
         } else {
             require(transport == "http")
             val invitation = GenerativeServerInvitation.parse(url)
             val identity = GenerativeServerHttpTransport(invitation).pairAsync()
             require(!profile.isPaired || identity.serverId == profile.serverId) { "Invitation belongs to another server; add a separate connection" }
-            repository.save(profile.id, name, invitation.endpoint.toString(), invitation.pin, identity, allowLocalProviders = allowLocalProviders)
+            repository.save(profile.id, name, invitation.endpoint.toString(), invitation.pin, identity, allowLocalProviders = allowLocalProviders,
+                allowLocalMcpConnectors = allowLocalMcpConnectors, dataTransport = dataTransport)
         }
         clearCachedConversations(profile.id)
     }
@@ -385,8 +408,9 @@ class ServerConnections(val repository: ServerConnectionRepository, private val 
         api.verify(credentials)
         repository.saveOpenCode(profile?.id ?: UUID.randomUUID().toString(), name, api.base.toString(), credentials)
     }
-    suspend fun rename(profile: ServerConnectionProfile, name: String, allowLocalProviders: Boolean = profile.allowLocalProviders) =
-        repository.rename(profile.id, name, allowLocalProviders)
+    suspend fun rename(profile: ServerConnectionProfile, name: String, allowLocalProviders: Boolean = profile.allowLocalProviders,
+        allowLocalMcpConnectors: Boolean = profile.allowLocalMcpConnectors) =
+        repository.rename(profile.id, name, allowLocalProviders, allowLocalMcpConnectors)
     suspend fun select(id: String) = repository.select(id)
     /** Invalidate the server identity first, then remove its local profile on success. */
     suspend fun revoke(id: String) {
@@ -441,4 +465,7 @@ data class ServerInventoryItem(
 )
 data class ServerProject(val name: String, val directory: String)
 
-internal data class LocalImportItem(val id: String, val name: String, val detail: String, val icon: String?)
+internal data class LocalImportItem(
+    val id: String, val name: String, val detail: String, val icon: String?,
+    val groupId: String? = null, val groupName: String? = null,
+)

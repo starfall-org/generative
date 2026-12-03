@@ -10,6 +10,9 @@ import okhttp3.mockwebserver.MockWebServer
 import okio.Buffer
 import org.junit.Assert.*
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import org.starfall.generative.integrations.media.MusicGenerationClient
 import org.starfall.generative.shared.subfeatures.media.logic.ToolFiles
 import org.starfall.generative.integrations.speech.pcmWave
@@ -19,6 +22,8 @@ import org.starfall.generative.shared.helpers.networking.ToolHttp
 import java.nio.file.Files
 import java.util.Base64
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [28])
 class MusicGenerationTest {
     private fun profile(type: MediaResponseType = MediaResponseType.AUDIO) = MediaRequestProfile("track", "My music",
         chain = MediaRequestChain(steps = listOf(MediaRequestStep(endpoint = "https://music.example/compose",

@@ -1,6 +1,7 @@
 package org.starfall.generative.shared.ui.screens
 
-import org.starfall.generative.shared.ui.layout.fadingAppBarSurface
+import org.starfall.generative.shared.ui.inputs.hapticClick
+import org.starfall.generative.shared.ui.layout.AppBarSurface
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -35,6 +36,7 @@ fun EditorScreenTemplate(
     modifier: Modifier = Modifier,
     handleSystemBack: Boolean = true,
     actions: @Composable RowScope.() -> Unit = {},
+    appBarContent: (@Composable () -> Unit)? = null,
     content: @Composable BoxScope.(PaddingValues) -> Unit
 ) {
     BackHandler(enabled = handleSystemBack && LocalScreenTransitionActive.current, onBack = onBack)
@@ -44,17 +46,18 @@ fun EditorScreenTemplate(
         // Scaffold passes safe edges to content; scroll containers keep their full viewport.
         contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
         topBar = {
-            TopAppBar(
-                modifier = fadingAppBarSurface(),
-                colors = edgeToEdgeTopAppBarColors(),
-                title = title,
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        SharedIcon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.common_back))
-                    }
-                },
-                actions = actions
-            )
+            AppBarSurface(secondaryContent = appBarContent) {
+                TopAppBar(
+                    colors = edgeToEdgeTopAppBarColors(),
+                    title = title,
+                    navigationIcon = {
+                        IconButton(onClick = hapticClick(onBack)) {
+                            SharedIcon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.common_back))
+                        }
+                    },
+                    actions = actions
+                )
+            }
         }
     ) { padding ->
         Box(Modifier.fillMaxSize().testTag("editor-screen-content")) {
@@ -70,8 +73,9 @@ fun EditorScreenTemplate(
     modifier: Modifier = Modifier,
     handleSystemBack: Boolean = true,
     actions: @Composable RowScope.() -> Unit = {},
+    appBarContent: (@Composable () -> Unit)? = null,
     content: @Composable BoxScope.(PaddingValues) -> Unit
 ) = EditorScreenTemplate(
     title = { Text(title) }, onBack = onBack, modifier = modifier,
-    handleSystemBack = handleSystemBack, actions = actions, content = content
+    handleSystemBack = handleSystemBack, actions = actions, appBarContent = appBarContent, content = content
 )

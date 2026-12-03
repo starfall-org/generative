@@ -4,6 +4,9 @@ import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
 import org.junit.Assert.*
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import org.starfall.generative.shared.subfeatures.media.logic.*
 import org.starfall.generative.shared.helpers.networking.*
 import org.starfall.generative.database.preferences.*
@@ -12,6 +15,8 @@ import java.io.StringReader
 import java.nio.file.Files
 import java.util.Base64
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [28])
 class ToolFilesDeduplicationTest {
     @Test fun identicalContentReusesFileAcrossNamesMimeHintsAndStoreInstances() = runBlocking {
         val root = Files.createTempDirectory("dedup").toFile()

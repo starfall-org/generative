@@ -11,7 +11,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
-import org.starfall.generative.features.home.drawer.ui.DrawerQuickShortcuts
+import org.starfall.generative.features.home.drawer.ui.ConversationSideDrawer
+import org.starfall.generative.shared.model.SidebarOrganization
 import org.starfall.generative.features.home.shared.ui.InstructionControls
 import org.starfall.generative.features.home.shared.ui.LocalInstructionControls
 import org.starfall.generative.shared.model.InstructionLibrary
@@ -20,7 +21,7 @@ import org.starfall.generative.shared.model.SavedInstruction
 class DrawerInstructionsDeviceTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
-    @Test fun instructionsAppearAboveMediaAndCanBeExpanded() {
+    @Test fun instructionsAppearInExtendedHeaderAndCanBeExpanded() {
         val instruction = SavedInstruction("instruction-id", "System instruction", "Answer clearly")
         var library by mutableStateOf(InstructionLibrary(listOf(instruction), setOf(instruction.id)))
         var openedSettings = false
@@ -36,14 +37,27 @@ class DrawerInstructionsDeviceTest {
                     openInstructions = { openedSettings = true },
                     editInstruction = { editedInstructionId = it }
                 )) {
-                    DrawerQuickShortcuts(onOpenMediaStorage = {})
+                    ConversationSideDrawer(
+                        conversations = emptyList(), currentConversationId = null, isOpen = true,
+                        organization = SidebarOrganization(), onUpdateOrganization = {},
+                        onDeleteConversations = {}, onSelectConversation = {}, onNewChat = {},
+                        onRenameConversation = { _, _ -> }, onDeleteConversation = {},
+                        onNavigateToSettings = {}, onCloseDrawer = {}
+                    )
                 }
             }
         }
 
+        val header = compose.onNodeWithTag("conversation_drawer_app_bar_toggle")
+        compose.onNodeWithTag("drawer_instructions_header").assertDoesNotExist()
+        compose.onNodeWithTag("drawer_media_card").assertIsDisplayed()
+        header.performClick()
+        val runtime = compose.onNodeWithTag("drawer_server_row").fetchSemanticsNode().boundsInRoot
+        val remote = compose.onNodeWithTag("drawer_remote_selected_machine").fetchSemanticsNode().boundsInRoot
         val instructions = compose.onNodeWithTag("drawer_instructions_header").fetchSemanticsNode().boundsInRoot
         val media = compose.onNodeWithTag("drawer_media_card").fetchSemanticsNode().boundsInRoot
-        assertTrue("Media must be the last item in the group", media.top >= instructions.bottom)
+        assertTrue("Instructions must follow Runtime and Remote", runtime.bottom <= remote.top && remote.bottom <= instructions.top)
+        assertTrue("Media must stay below the extended header", media.top >= instructions.bottom)
         compose.onNodeWithTag("drawer_instructions_list").assertDoesNotExist()
         compose.onNodeWithTag("drawer_instructions_header").performClick()
         compose.onNodeWithTag("drawer_instructions_list").assertIsDisplayed()
@@ -60,6 +74,9 @@ class DrawerInstructionsDeviceTest {
         compose.onNodeWithTag("drawer_instructions_header").performClick()
         compose.waitForIdle()
         compose.onNodeWithTag("drawer_instructions_list").assertDoesNotExist()
+        header.performClick()
+        compose.onNodeWithTag("drawer_instructions_header").assertDoesNotExist()
         compose.onNodeWithTag("drawer_machine_picker_trigger").assertDoesNotExist()
+        compose.onNodeWithTag("drawer_media_card").assertIsDisplayed()
     }
 }

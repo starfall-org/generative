@@ -92,14 +92,27 @@ class ImmediateStateTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         try {
             val disk = MutableStateFlow(0)
-            val invalidations = MutableSharedFlow<Int>(extraBufferCapacity = 4)
-            val source = flow { emit(disk.value); emitAll(invalidations) }
-            val state = ImmediateState({ source.first() }, scope)
+            val readStarted = CompletableDeferred<Unit>()
+            val releaseRead = CompletableDeferred<Unit>()
+            val source = flow {
+                val snapshot = disk.value
+                if (snapshot == 1) {
+                    readStarted.complete(Unit)
+                    releaseRead.await()
+                }
+                emit(snapshot)
+                emitAll(disk)
+            }
+            val state = ImmediateState(source, scope)
             state.flow.first()
-            state.mutate({ 1 }) { disk.value = 1 }
-            invalidations.emit(0)
-            // A following write crosses the same disk lock as the stale invalidation.
-            state.mutate({ it + 1 }) { disk.value += 1 }
+            val write = state.enqueue({ 1 }) { disk.value = 1 }
+            withTimeout(3_000) {
+                readStarted.await()
+                disk.value = 2
+                releaseRead.complete(Unit)
+                state.flow.first { it == 2 }
+                write.await()
+            }
             assertEquals(2, state.value)
         } finally { scope.cancel() }
     }
@@ -140,11 +153,11 @@ class ImmediateStateTest {
                 disk.value = listOf("c", "a", "b")
             }
             withTimeout(3_000) { entered.await() }
-            state.enqueue({ listOf("b", "c", "a") }) { disk.value = listOf("b", "c", "a") }
+            val second = state.enqueue({ listOf("b", "c", "a") }) { disk.value = listOf("b", "c", "a") }
             assertEquals(listOf("b", "c", "a"), state.value)
             assertEquals(listOf("a", "b", "c"), disk.value)
             release.complete(Unit)
-            withTimeout(3_000) { disk.first { it == listOf("b", "c", "a") } }
+            withTimeout(3_000) { second.await() }
             assertEquals(disk.value, state.value)
         } finally { scope.cancel() }
     }
@@ -157,8 +170,8 @@ class ImmediateStateTest {
             state.flow.first()
             state.enqueue({ it.reversed() }) { throw IOException("no space") }
             withTimeout(3_000) { state.flow.first { it == listOf("a", "b") } }
-            state.enqueue({ listOf("b", "a") }) { disk.value = listOf("b", "a") }
-            withTimeout(3_000) { disk.first { it == listOf("b", "a") } }
+            val second = state.enqueue({ listOf("b", "a") }) { disk.value = listOf("b", "a") }
+            withTimeout(3_000) { second.await() }
             assertEquals(disk.value, state.value)
         } finally { scope.cancel() }
     }

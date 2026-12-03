@@ -1,7 +1,6 @@
 package org.starfall.generative.features.speech.ui
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -10,8 +9,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.PopupProperties
 import kotlinx.coroutines.CancellationException
@@ -26,6 +23,7 @@ import org.starfall.generative.shared.ui.icons.SharedIcon
 import org.starfall.generative.shared.ui.icons.Icons
 import org.starfall.generative.shared.ui.menus.DropdownMenu
 import org.starfall.generative.shared.ui.menus.DropdownMenuItem
+import org.starfall.generative.shared.ui.inputs.LiteralKeyboardOptions
 import org.starfall.generative.shared.ui.inputs.OutlinedTextField
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -78,8 +76,7 @@ internal fun SpeechModelField(
             val menuAction = stringResource(if (expanded) R.string.collapse else R.string.expand)
             OutlinedTextField(service.modelId.orEmpty(), onChange,
                 label = { Text(stringResource(R.string.speech_synthesis_model_id)) }, singleLine = true,
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None,
-                    autoCorrectEnabled = false, keyboardType = KeyboardType.Password),
+                keyboardOptions = LiteralKeyboardOptions,
                 trailingIcon = {
                     Row {
                         if (loading) CircularProgressIndicator(Modifier.padding(12.dp).size(24.dp), strokeWidth = 2.dp)

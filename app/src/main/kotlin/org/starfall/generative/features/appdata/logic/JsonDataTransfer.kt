@@ -20,6 +20,7 @@ import org.starfall.generative.BuildConfig
 import org.starfall.generative.shared.model.McpInfo
 import org.starfall.generative.shared.model.isContentApiPreset
 import org.starfall.generative.shared.model.SpeechService
+import org.starfall.generative.shared.model.VoiceService
 import org.starfall.generative.shared.model.provider.ModelProvider
 import org.starfall.generative.shared.model.provider.ProviderGroup
 
@@ -34,7 +35,8 @@ fun buildJsonExport(
     mcpServers: List<McpInfo>,
     speechServices: List<SpeechService>,
     conversations: List<Conversation>,
-    providerGroups: List<ProviderGroup> = emptyList()
+    providerGroups: List<ProviderGroup> = emptyList(),
+    voiceServices: List<VoiceService>? = null
 ): String = exportJson.encodeToString(buildJsonObject {
     put("formatVersion", 1)
     put("exportedAt", SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX", Locale.US).format(Date()))
@@ -45,6 +47,7 @@ fun buildJsonExport(
         mcpServers.map { it.withoutBundledEndpoint() }
     )))
     put("speechServices", exportJson.parseToJsonElement(exportJson.encodeToString(speechServices)))
+    voiceServices?.let { put("voiceServices", exportJson.parseToJsonElement(exportJson.encodeToString(it))) }
     put("conversations", exportJson.parseToJsonElement(exportJson.encodeToString(conversations)))
 })
 
@@ -66,8 +69,9 @@ fun parseFullAppDataExport(raw: String, fileNameHint: String? = null): FullAppDa
         val groups = root["providerGroups"] ?: root["groups"]
         val mcp = root["mcpServers"] ?: root["mcp"]
         val speech = root["speechServices"] ?: root["speech_services"]
+        val voice = root["voiceServices"]
         val conversations = root["conversations"] ?: root["chats"]
-        require(listOf(providers, groups, mcp, speech, conversations).any { it != null }) {
+        require(listOf(providers, groups, mcp, speech, voice, conversations).any { it != null }) {
             "The JSON file does not contain recognizable Generative backup data."
         }
         return FullAppDataExport(
@@ -75,6 +79,7 @@ fun parseFullAppDataExport(raw: String, fileNameHint: String? = null): FullAppDa
             providerGroups = groups?.decode(),
             mcpServers = mcp?.decode(),
             speechServices = speech?.decode(),
+            voiceServices = voice?.decode(),
             conversations = conversations?.decode()
         )
     }

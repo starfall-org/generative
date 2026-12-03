@@ -40,7 +40,9 @@ class HttpParameterCompletionUiTest {
     @Test fun keyboardSelectsWithArrowsAndTabAndEscapeDismisses() {
         showField(json = false)
         compose.onNodeWithTag("completion").performTextInput("{{ci")
-        compose.onNodeWithTag("completion").performKeyInput { pressKey(Key.DirectionDown); pressKey(Key.Tab) }
+        compose.onNodeWithTag("completion_parameter_city_code").assertExists()
+        compose.onNodeWithTag("completion").performKeyInput { pressKey(Key.DirectionDown) }
+        compose.onNodeWithTag("completion").performKeyInput { pressKey(Key.Tab) }
         compose.onNodeWithTag("completion").assertTextEquals("{{city_code}}")
         compose.onNodeWithTag("completion").performTextReplacement("{{ci")
         compose.onNodeWithTag("completion_parameter_city").assertExists()

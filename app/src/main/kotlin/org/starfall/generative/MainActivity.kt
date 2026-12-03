@@ -1,5 +1,7 @@
 package org.starfall.generative
 
+import org.starfall.generative.shared.ui.layout.ProvideSystemBarVisibility
+import org.starfall.generative.shared.ui.inputs.ProvideAppHaptics
 import org.starfall.generative.shared.ui.inputs.InputFocusHost
 import org.starfall.generative.features.httptools.logic.CustomHttpToolsViewModel
 import android.content.Intent
@@ -21,8 +23,14 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
+import androidx.compose.material3.Text
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
@@ -33,9 +41,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
 import org.starfall.generative.shared.model.preferences.ScreenWakelockMode
 import org.starfall.generative.shared.state.LocalWriteErrors
 import org.starfall.generative.shared.ui.theme.GenerativeTheme
@@ -61,7 +74,8 @@ import org.starfall.generative.shared.subfeatures.terminal.RemoteTerminalLaunch
 
 class MainActivity : ComponentActivity() {
 
-    private val container get() = (application as GenerativeApplication).container
+    private val generativeApp get() = application as GenerativeApplication
+    private val container get() = generativeApp.container
     private val chatSession: ChatSessionHandle by viewModels { container.viewModelFactory }
     private val viewModel get() = chatSession.chat
     private val configurationViewModel: ConfigurationViewModel by viewModels { container.viewModelFactory }
@@ -77,6 +91,7 @@ class MainActivity : ComponentActivity() {
     private var nextExternalShareId = 0L
     private val crashReportStore get() = (application as GenerativeApplication).crashReports
     private var pendingCrash by mutableStateOf<CrashReport?>(null)
+    private var startupIntentDeferred = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -91,12 +106,14 @@ class MainActivity : ComponentActivity() {
         }
         // A recreated Activity (rotation, locale change, process restore) still carries the original
         // launch intent; only a fresh launch may import its provider link.
-        if (savedInstanceState == null) handleIntent(intent)
+        if (savedInstanceState == null || savedInstanceState.getBoolean("startup_intent_deferred")) {
+            handleIntentWhenReady(intent)
+        }
         enableTransparentSystemBars()
 
         // Keep the current screen available when returning from the launcher during a response.
         onBackPressedDispatcher.addCallback(this) {
-            if (chatSession.isWorking) {
+            if (generativeApp.startupRecovery.value == StartupRecovery.READY && chatSession.isWorking) {
                 moveTaskToBack(true)
             } else {
                 isEnabled = false
@@ -106,6 +123,11 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
+            val recovery by generativeApp.startupRecovery.collectAsStateWithLifecycle()
+            if (recovery != StartupRecovery.READY) {
+                StartupRecoveryContent(recovery, generativeApp::recoverAndInitialize)
+                return@setContent
+            }
             val crashReports = crashReportStore
             val crashScope = rememberCoroutineScope()
             fun saveCrashLog(report: CrashReport) {
@@ -155,6 +177,8 @@ class MainActivity : ComponentActivity() {
                     if (keepScreenOn) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                     else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 }
+                ProvideSystemBarVisibility(window, appPrefs.hideStatusBar, appPrefs.hideNavigationBar) {
+                ProvideAppHaptics(appPrefs.enableVibration) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
@@ -164,6 +188,13 @@ class MainActivity : ComponentActivity() {
                         AppNavigation(viewModel, configurationViewModel, settingsViewModel, remoteMachinesViewModel,
                             container.serverConnectionService, container.remoteWorkspace, container.toolFiles, container.appDataTransfer,
                             customHttpToolsViewModel = customHttpToolsViewModel,
+                            voiceRepository = container.voice,
+                            voiceRecognition = container.voiceRecognition,
+                            voicePreferences = container.preferences,
+                            resetApplicationData = {
+                                getSystemService(android.app.ActivityManager::class.java)
+                                    ?.clearApplicationUserData() == true
+                            },
                             pendingTerminalMachineId = pendingTerminalMachineId,
                             onTerminalLaunchHandled = { pendingTerminalMachineId = null },
                             pendingAppDeepLink = pendingAppDeepLink,
@@ -199,20 +230,37 @@ class MainActivity : ComponentActivity() {
                             pendingCrash = null
                         })
                 }
+                }
+                }
             }
             }
         }
-        requestBackgroundNotificationPermission()
+        val awaitingRecovery = generativeApp.startupRecovery.value != StartupRecovery.READY
+        lifecycleScope.launch {
+            generativeApp.startupRecovery.first { it == StartupRecovery.READY }
+            if (startupIntentDeferred) {
+                startupIntentDeferred = false
+                handleIntent(intent)
+            }
+            if (awaitingRecovery && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                retryForegroundServices()
+            }
+            requestBackgroundNotificationPermission()
+        }
     }
 
     override fun onResume() {
         super.onResume()
-        chatSession.retryForegroundStart()
-        container.remoteMachineService.retryForegroundStart()
+        if (generativeApp.startupRecovery.value == StartupRecovery.READY) retryForegroundServices()
         // OAuth opens an external browser. A fatal exception can be recorded while this
         // Activity is stopped but retained by Android; onCreate will not run again then.
         // Refresh on each return so the crash dialog is not lost behind browser handoff.
         pendingCrash = crashReportStore.pending()
+    }
+
+    private fun retryForegroundServices() {
+        chatSession.retryForegroundStart()
+        container.remoteMachineService.retryForegroundStart()
     }
 
     private fun requestBackgroundNotificationPermission() {
@@ -229,10 +277,11 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        handleIntent(intent)
+        handleIntentWhenReady(intent)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
+        outState.putBoolean("startup_intent_deferred", startupIntentDeferred)
         outState.putString("pending_terminal_machine_id", pendingTerminalMachineId)
         pendingExternalShare?.content?.let { share ->
             outState.putBoolean("pending_external_share", true)
@@ -241,6 +290,11 @@ class MainActivity : ComponentActivity() {
             outState.putString("external_share_mime", share.fallbackMime)
         }
         super.onSaveInstanceState(outState)
+    }
+
+    private fun handleIntentWhenReady(intent: Intent?) {
+        startupIntentDeferred = generativeApp.startupRecovery.value != StartupRecovery.READY
+        if (!startupIntentDeferred) handleIntent(intent)
     }
 
     private fun handleIntent(intent: Intent?) {
@@ -285,6 +339,27 @@ class MainActivity : ComponentActivity() {
                 .onFailure {
                     Toast.makeText(this, R.string.invalid_app_link, Toast.LENGTH_LONG).show()
                 }
+        }
+    }
+}
+
+@Composable
+private fun StartupRecoveryContent(state: StartupRecovery, retry: () -> Unit) {
+    GenerativeTheme {
+        Surface(Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier.fillMaxSize().padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)
+            ) {
+                if (state == StartupRecovery.FAILED) {
+                    Text(stringResource(R.string.settings_backup_recovery_failed))
+                    Button(onClick = retry) { Text(stringResource(R.string.common_retry)) }
+                } else {
+                    org.starfall.generative.shared.ui.LoadingIndicator()
+                    Text(stringResource(R.string.settings_backup_recovering))
+                }
+            }
         }
     }
 }

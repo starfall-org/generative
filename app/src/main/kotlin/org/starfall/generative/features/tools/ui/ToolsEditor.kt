@@ -34,7 +34,8 @@ import org.starfall.generative.shared.ui.icons.SharedIcon
 import org.starfall.generative.shared.ui.icons.Icons
 import org.starfall.generative.shared.ui.layout.SettingsCard
 import org.starfall.generative.shared.ui.inputs.SelectionDropdown
-import org.starfall.generative.shared.ui.layout.AppSwipeTabs
+import org.starfall.generative.shared.ui.layout.AppBarTabRow
+import org.starfall.generative.shared.ui.layout.AppSwipePager
 import org.starfall.generative.shared.subfeatures.modelpicker.ui.DefaultModelSelector
 import org.starfall.generative.shared.subfeatures.modelpicker.ui.ModelPickerSheet
 import org.starfall.generative.shared.ui.screens.EditorScreenTemplate
@@ -66,16 +67,17 @@ fun ToolsEditor(
 
     EditorScreenTemplate(
         title = stringResource(R.string.common_feature_tools),
-        onBack = onBack
+        onBack = onBack,
+        appBarContent = {
+            AppBarTabRow(listOf(stringResource(R.string.tool_settings_tab_media), stringResource(R.string.tool_settings_tab_others)), pager,
+                tabTag = { if (it == 0) "built-in-tools-media-tab" else "built-in-tools-others-tab" })
+        }
     ) { scaffoldPadding ->
         val padding = scaffoldPadding
 
-        AppSwipeTabs(
-            tabs = listOf(stringResource(R.string.tool_settings_tab_media), stringResource(R.string.tool_settings_tab_others)),
+        AppSwipePager(
             pagerState = pager,
-            modifier = Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding),
-            tabRowModifier = Modifier.padding(horizontal = 16.dp),
-            tabTag = { if (it == 0) "built-in-tools-media-tab" else "built-in-tools-others-tab" }
+            modifier = Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)
         ) { page ->
             FadingLazyColumn(
                 modifier = Modifier.fillMaxSize(),

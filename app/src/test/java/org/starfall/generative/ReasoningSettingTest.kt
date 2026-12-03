@@ -68,8 +68,8 @@ class ReasoningSettingTest {
             MockWebServer().use { server ->
                 val event = when (type) {
                     ModelApiType.ANTHROPIC -> "event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n"
-                    ModelApiType.GOOGLE -> "data: {\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"ok\"}]}}]}\n\n"
-                    else -> "data: [DONE]\n\n"
+                    ModelApiType.GOOGLE -> "data: {\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"ok\"}]},\"finishReason\":\"STOP\"}]}\n\n"
+                    else -> """data: {"id":"reasoning","object":"chat.completion.chunk","created":1,"model":"custom","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}""" + "\n\n"
                 }
                 server.enqueue(MockResponse().setHeader("Content-Type", "text/event-stream").setBody(event))
                 val provider = ModelProvider("p", "P", type, Authorization(value = "key"),

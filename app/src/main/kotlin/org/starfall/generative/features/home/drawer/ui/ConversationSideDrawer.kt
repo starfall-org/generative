@@ -73,7 +73,7 @@ fun ConversationSideDrawer(
     backgroundImage: String? = null,
     backgroundTransparency: Float = 0.5f,
     onCloseDrawer: () -> Unit,
-    onOpenMediaStorage: () -> Unit = {},
+    mediaContent: @Composable () -> Unit = {},
     onOpenRemoteMachines: () -> Unit = {},
     serverProfiles: List<org.starfall.generative.database.repositories.ServerConnectionProfile> = emptyList(),
     remoteEnabled: Boolean = false,
@@ -82,7 +82,7 @@ fun ConversationSideDrawer(
     remoteError: Boolean = false,
     onReconnectServer: () -> Unit = {},
     onSelectRuntime: (String?) -> Unit = {},
-    onOpenServerConnections: () -> Unit = {},
+    onOpenServerRuntime: () -> Unit = {},
     onOpenTerminal: (RemoteMachine) -> Unit = {},
     onPortForward: (RemoteMachine) -> Unit = {},
     onSaveMachineTools: (RemoteMachine) -> Unit = {},
@@ -246,10 +246,11 @@ fun ConversationSideDrawer(
                         connecting = connecting,
                         onReconnectServer = onReconnectServer,
                         onSelectRuntime = onSelectRuntime,
-                        onOpenServerConnections = onOpenServerConnections,
+                        onOpenServerRuntime = onOpenServerRuntime,
                         onOpenTerminal = onOpenTerminal,
                         onPortForward = onPortForward,
-                        onSaveMachineTools = onSaveMachineTools
+                        onSaveMachineTools = onSaveMachineTools,
+                        sectionMaxHeight = halfDrawerHeight.coerceAtMost(280.dp)
                     )
                 }
                 if (selecting) {
@@ -320,12 +321,9 @@ fun ConversationSideDrawer(
                             onOpenRuntimeTerminal = onOpenRuntimeTerminal?.let { open ->
                                 { unfocusSearch(); open() }
                             },
-                            onOpenMediaStorage = {
-                                unfocusSearch()
-                                onOpenMediaStorage()
-                            },
-                            modifier = Modifier.testTag("conversation_drawer_quick_shortcuts"),
-                            maxExpandedHeight = halfDrawerHeight
+                            mediaContent = mediaContent,
+                            onExpandMedia = { unfocusSearch() },
+                            modifier = Modifier.testTag("conversation_drawer_quick_shortcuts")
                         )
                         HorizontalDivider(
                             modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),

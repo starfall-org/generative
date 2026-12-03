@@ -10,6 +10,8 @@ import androidx.annotation.StringRes
 import org.starfall.generative.R
 import java.util.Locale
 
+enum class SpeechPlaybackResult { COMPLETED, FAILED, STOPPED }
+
 /** All engine access is serialized on the main thread, including asynchronous initialization. */
 class TtsHelper(context: Context) {
     private val appContext = context.applicationContext
@@ -17,22 +19,31 @@ class TtsHelper(context: Context) {
     private var tts: TextToSpeech? = null
     private var ready = false
     private var closed = false
-    private data class Request(val text: String, val speed: Float, val pitch: Float, val voice: String, val onFinished: () -> Unit, val onStarted: () -> Unit)
+    private data class Request(val text: String, val speed: Float, val pitch: Float, val voice: String, val onFinished: (SpeechPlaybackResult) -> Unit, val onStarted: () -> Unit)
     private var pending: Request? = null
     private var defaultVoice: android.speech.tts.Voice? = null
     private var requestNumber = 0L
     private var activePrefix: String? = null
     private var lastUtteranceId: String? = null
-    private var onFinished: (() -> Unit)? = null
+    private var onFinished: ((SpeechPlaybackResult) -> Unit)? = null
     private var onStarted: (() -> Unit)? = null
 
     fun speak(text: String, speed: Float = 1.0f, pitch: Float = 1.0f, voice: String = "Default", onFinished: () -> Unit = {}) =
         speak(text, speed, pitch, voice, onStarted = {}, onFinished = onFinished)
 
-    fun speak(text: String, speed: Float, pitch: Float, voice: String, onStarted: () -> Unit, onFinished: () -> Unit) {
+    fun speak(text: String, speed: Float, pitch: Float, voice: String, onStarted: () -> Unit, onFinished: () -> Unit) =
+        speakWithResult(text, speed, pitch, voice, onStarted) { onFinished() }
+
+    fun speakWithResult(
+        text: String, speed: Float = 1f, pitch: Float = 1f, voice: String = "Default",
+        onStarted: () -> Unit = {}, onFinished: (SpeechPlaybackResult) -> Unit,
+    ) {
         handler.post {
-            if (closed || text.isBlank()) { onFinished(); return@post }
-            pending?.onFinished?.invoke()
+            if (closed || text.isBlank()) {
+                onFinished(if (closed) SpeechPlaybackResult.STOPPED else SpeechPlaybackResult.COMPLETED)
+                return@post
+            }
+            pending?.onFinished?.invoke(SpeechPlaybackResult.STOPPED)
             pending = Request(text, speed, pitch, voice, onFinished, onStarted)
             if (ready) playPending() else if (tts == null) {
                 tts = TextToSpeech(appContext) { status ->
@@ -47,7 +58,7 @@ class TtsHelper(context: Context) {
         if (closed) return
         val engine = tts ?: return
         if (status != TextToSpeech.SUCCESS) {
-            pending?.onFinished?.invoke()
+            pending?.onFinished?.invoke(SpeechPlaybackResult.FAILED)
             pending = null
             engine.shutdown()
             tts = null
@@ -63,17 +74,17 @@ class TtsHelper(context: Context) {
                 }
             } }
             override fun onDone(utteranceId: String?) { handler.post {
-                if (utteranceId == lastUtteranceId && utteranceId != null) finishActive()
+                if (utteranceId == lastUtteranceId && utteranceId != null) finishActive(SpeechPlaybackResult.COMPLETED)
             } }
             @Suppress("OVERRIDE_DEPRECATION")
             override fun onError(utteranceId: String?) { handler.post {
                 if (activePrefix?.let { utteranceId?.startsWith(it) } == true) {
-                    notifyError(); tts?.stop(); finishActive()
+                    notifyError(); tts?.stop(); finishActive(SpeechPlaybackResult.FAILED)
                 }
             } }
             @Suppress("OVERRIDE_DEPRECATION")
             override fun onStop(utteranceId: String?, interrupted: Boolean) { handler.post {
-                if (activePrefix?.let { utteranceId?.startsWith(it) } == true) finishActive()
+                if (activePrefix?.let { utteranceId?.startsWith(it) } == true) finishActive(SpeechPlaybackResult.STOPPED)
             } }
         })
         // Retain the engine's installed voice if the app/device locale has no speech data.
@@ -89,7 +100,7 @@ class TtsHelper(context: Context) {
         val request = pending ?: return
         val engine = tts ?: return
         pending = null
-        finishActive()
+        finishActive(SpeechPlaybackResult.STOPPED)
         onFinished = request.onFinished
         onStarted = request.onStarted
         engine.setSpeechRate(request.speed.coerceIn(0.1f, 4f))
@@ -98,7 +109,7 @@ class TtsHelper(context: Context) {
             else engine.voices?.firstOrNull { it.name == request.voice }
         if (selectedVoice == null && !request.voice.equals("Default", true)) {
             reportError("Android TTS voice '${request.voice}' is not installed.")
-            finishActive()
+            finishActive(SpeechPlaybackResult.FAILED)
             return
         }
         selectedVoice?.let { engine.voice = it }
@@ -113,19 +124,19 @@ class TtsHelper(context: Context) {
             if (result == TextToSpeech.ERROR) {
                 engine.stop()
                 notifyError()
-                finishActive()
+                finishActive(SpeechPlaybackResult.FAILED)
                 return
             }
         }
     }
 
-    private fun finishActive() {
+    private fun finishActive(result: SpeechPlaybackResult) {
         val callback = onFinished
         onFinished = null
         onStarted = null
         activePrefix = null
         lastUtteranceId = null
-        callback?.invoke()
+        callback?.invoke(result)
     }
 
     private fun notifyError() {
@@ -149,19 +160,19 @@ class TtsHelper(context: Context) {
     }
 
     fun stop() {
-        handler.post { pending?.onFinished?.invoke(); pending = null; tts?.stop(); finishActive() }
+        handler.post { pending?.onFinished?.invoke(SpeechPlaybackResult.STOPPED); pending = null; tts?.stop(); finishActive(SpeechPlaybackResult.STOPPED) }
     }
 
     fun shutdown() {
         handler.post {
             closed = true
-            pending?.onFinished?.invoke()
+            pending?.onFinished?.invoke(SpeechPlaybackResult.STOPPED)
             pending = null
             ready = false
             tts?.stop()
             tts?.shutdown()
             tts = null
-            finishActive()
+            finishActive(SpeechPlaybackResult.STOPPED)
         }
     }
 }

@@ -1,5 +1,6 @@
 package org.starfall.generative.shared.ui.layout
 
+import org.starfall.generative.shared.ui.inputs.hapticClick
 import org.starfall.generative.shared.ui.inputs.rememberClearInputFocus
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -15,6 +16,7 @@ import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.drop
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -31,17 +33,18 @@ private fun AppTabRow(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
     showDivider: Boolean = true,
-    tabTag: (Int) -> String? = { null }
+    tabTag: (Int) -> String? = { null },
+    attachedToAppBar: Boolean = false
 ) {
     if (tabs.isEmpty()) return
     val selected = selectedIndex.coerceIn(0, tabs.lastIndex)
-    val rowModifier = modifier.then(appTabRowBorder())
+    val rowModifier = if (attachedToAppBar) modifier else modifier.then(appTabRowBorder())
     val tabContent: @Composable () -> Unit = {
         tabs.forEachIndexed { index, title ->
             val tag = tabTag(index)
             Tab(
                 selected = selected == index,
-                onClick = { onSelect(index) },
+                onClick = hapticClick { onSelect(index) },
                 modifier = if (tag == null) Modifier else Modifier.testTag(tag),
                 text = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             )
@@ -49,10 +52,28 @@ private fun AppTabRow(
     }
     PrimaryTabRow(
         selectedTabIndex = selected,
-        containerColor = appTabRowColor(),
+        containerColor = if (attachedToAppBar) Color.Transparent else appTabRowColor(),
         modifier = rowModifier,
         divider = { if (showDivider) androidx.compose.material3.HorizontalDivider() },
         tabs = tabContent
+    )
+}
+
+/** A pinned tab row sharing the enclosing app bar's surface. */
+@Composable
+fun AppBarTabRow(
+    tabs: List<String>,
+    pagerState: PagerState,
+    tabTag: (Int) -> String? = { null }
+) {
+    val scope = rememberCoroutineScope()
+    AppTabRow(
+        tabs = tabs,
+        selectedIndex = pagerState.currentPage,
+        onSelect = { index -> scope.launch { pagerState.animateScrollToPage(index) } },
+        showDivider = false,
+        tabTag = tabTag,
+        attachedToAppBar = true
     )
 }
 
@@ -74,12 +95,6 @@ fun AppSwipeTabs(
     pageContent: @Composable (Int) -> Unit
 ) {
     val scope = rememberCoroutineScope()
-    val clearInputFocus = rememberClearInputFocus()
-    LaunchedEffect(pagerState, clearInputFocus) {
-        snapshotFlow { pagerState.currentPage }.drop(1).collect {
-            clearInputFocus()
-        }
-    }
     Column(modifier) {
         AppTabRow(
             tabs = tabs,
@@ -90,11 +105,33 @@ fun AppSwipeTabs(
             tabTag = tabTag
         )
         if (spacing > 0.dp) Spacer(Modifier.height(spacing))
-        HorizontalPager(
-            state = pagerState,
-            modifier = Modifier.fillMaxWidth().weight(1f).testTag("app-swipe-pager"),
+        AppSwipePager(
+            pagerState = pagerState,
+            modifier = Modifier.fillMaxWidth().weight(1f),
             verticalAlignment = verticalAlignment,
-            pageContent = { page -> pageContent(page) }
+            pageContent = pageContent
         )
     }
+}
+
+/** Swipeable pages sharing their state with either a pinned or an inline tab row. */
+@Composable
+fun AppSwipePager(
+    pagerState: PagerState,
+    modifier: Modifier = Modifier,
+    verticalAlignment: Alignment.Vertical = Alignment.CenterVertically,
+    pageContent: @Composable (Int) -> Unit
+) {
+    val clearInputFocus = rememberClearInputFocus()
+    LaunchedEffect(pagerState, clearInputFocus) {
+        snapshotFlow { pagerState.currentPage }.drop(1).collect {
+            clearInputFocus()
+        }
+    }
+    HorizontalPager(
+        state = pagerState,
+        modifier = modifier.testTag("app-swipe-pager"),
+        verticalAlignment = verticalAlignment,
+        pageContent = { page -> pageContent(page) }
+    )
 }

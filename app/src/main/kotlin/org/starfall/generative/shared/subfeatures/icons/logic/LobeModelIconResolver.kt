@@ -18,6 +18,7 @@ internal object LobeModelIconResolver {
         Rule("meta", Regex("(?:^|/)llama(?:[-./]|$)", RegexOption.IGNORE_CASE)),
         Rule("meta", Regex("(?:^|/)muse(?:[-./]|$)", RegexOption.IGNORE_CASE)),
         Rule("qwen", Regex("(?:^|/)(?:qwen|qwq)(?:[0-9]|[-./]|$)", RegexOption.IGNORE_CASE)),
+        Rule("deepseek", Regex("(?:^|/)deepseek(?:[-./]|$)", RegexOption.IGNORE_CASE)),
         Rule("mistral", Regex("(?:mistral|mixtral|codestral|devstral)", RegexOption.IGNORE_CASE)),
         Rule("perplexity", Regex("(?:^|/)(?:sonar|pplx)(?:[-./]|$)", RegexOption.IGNORE_CASE)),
         Rule("moonshot", Regex("(?:^|/)(?:kimi|moonshot)(?:[-./]|$)", RegexOption.IGNORE_CASE)),

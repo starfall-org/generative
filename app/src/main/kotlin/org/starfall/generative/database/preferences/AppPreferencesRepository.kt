@@ -1,5 +1,6 @@
 package org.starfall.generative.database.preferences
 
+import org.starfall.generative.shared.model.preferences.normalizeVoiceDelay
 import org.starfall.generative.shared.model.preferences.WordWrapMode
 import org.starfall.generative.shared.model.preferences.MessageFontFamily
 import org.starfall.generative.shared.model.preferences.CodeBlockDisplayMode
@@ -7,16 +8,9 @@ import org.starfall.generative.shared.model.preferences.ToolCallStrategy
 import org.starfall.generative.shared.model.preferences.InstructionSelectionMode
 import org.starfall.generative.shared.model.preferences.UNFILED_INSTRUCTION_SCOPE
 import org.starfall.generative.shared.model.preferences.ScreenWakelockMode
-import org.starfall.generative.shared.model.preferences.DEFAULT_WORD_WRAP_COLUMN
-import org.starfall.generative.shared.model.preferences.DEFAULT_MESSAGE_FONT_SIZE
-import org.starfall.generative.shared.model.preferences.DEFAULT_CODE_BLOCK_MAX_LINES
-import org.starfall.generative.shared.model.preferences.DEFAULT_AUTO_SUMMARY_PERCENT
-import org.starfall.generative.shared.model.preferences.MIN_AUTO_SUMMARY_PERCENT
-import org.starfall.generative.shared.model.preferences.MAX_AUTO_SUMMARY_PERCENT
-import org.starfall.generative.shared.model.preferences.DEFAULT_TOOL_ROUND_LIMIT
-import org.starfall.generative.shared.model.preferences.MAX_TOOL_ROUND_LIMIT
-import org.starfall.generative.shared.model.preferences.DEFAULT_TOOL_CALL_CONCURRENT_LIMIT
-import org.starfall.generative.shared.model.preferences.MAX_TOOL_CALL_CONCURRENT_LIMIT
+import org.starfall.generative.shared.model.preferences.CODE_BLOCK_MAX_LINES_RANGE
+import org.starfall.generative.shared.model.preferences.MESSAGE_FONT_SIZE_RANGE
+import org.starfall.generative.shared.model.preferences.WORD_WRAP_COLUMN_RANGE
 import org.starfall.generative.shared.model.preferences.ChatRelations
 import org.starfall.generative.shared.model.preferences.SelectedModel
 import org.starfall.generative.shared.model.preferences.AppPreferences
@@ -27,6 +21,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.*
 import androidx.datastore.preferences.preferencesDataStore
 import androidx.datastore.preferences.SharedPreferencesMigration
+import java.io.File
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.coroutines.flow.Flow
@@ -55,23 +50,6 @@ internal val Context.dataStore: DataStore<Preferences> by preferencesDataStore(
     ) }
 )
 
-/** Legacy locale keys are copied only when canonical DataStore values are absent. */
-internal fun migrateLegacyLocaleKeys(stored: MutablePreferences) {
-    val legacySystem = booleanPreferencesKey("use_system")
-    val legacyTag = stringPreferencesKey("tag")
-    if (!stored.contains(legacySystem) && !stored.contains(legacyTag)) return
-    val currentSystem = booleanPreferencesKey("use_system_language")
-    val currentTag = stringPreferencesKey("selected_language")
-    if (!stored.contains(currentSystem)) {
-        stored[legacySystem]?.let { stored[currentSystem] = it }
-    }
-    if (!stored.contains(currentTag)) {
-        stored[legacyTag]?.let { stored[currentTag] = it }
-    }
-    stored.remove(legacySystem)
-    stored.remove(legacyTag)
-}
-
 class AppPreferencesRepository(private val context: Context) {
 
     private val agentSkillsStore = AgentSkillsStore(context)
@@ -82,76 +60,6 @@ class AppPreferencesRepository(private val context: Context) {
         AgentSkills(listOf(bundledCreateSkill) + userSkills.filterNot {
             it.id == DEFAULT_AGENT_SKILL_ID || it.name == DEFAULT_AGENT_SKILL_ID
         })
-
-    private object PreferenceKeys {
-        val CHAT_RELATIONS = stringPreferencesKey("chat_relations")
-        val SELECTED_MODEL = stringPreferencesKey("selected_model")
-        val SELECTED_SPEECH_SERVICE_ID = stringPreferencesKey("selected_speech_service_id")
-        val CUSTOMIZATION_ENABLED = booleanPreferencesKey("customization_enabled")
-        val THEME_MODE = stringPreferencesKey("theme_mode")
-        val USE_AMOLED = booleanPreferencesKey("use_amoled")
-        val USE_DYNAMIC_COLOR = booleanPreferencesKey("use_dynamic_color")
-        val COLOR_SCHEME_NAME = stringPreferencesKey("color_scheme_name")
-        val CUSTOM_PALETTE = stringPreferencesKey("custom_color_palette")
-        val INPUT_AREA_TRANSPARENCY = floatPreferencesKey("input_area_transparency")
-        val INPUT_AREA_BLUR = floatPreferencesKey("input_area_blur")
-        val ITEM_TRANSPARENCY = floatPreferencesKey("item_transparency")
-        val INSTRUCTION_LIBRARY = stringPreferencesKey("prompt_library")
-        val INSTRUCTION_SELECTION_MODE = stringPreferencesKey("instruction_selection_mode")
-        val AGENT_SKILLS = stringPreferencesKey("agent_skills")
-        val CONTINUE_LAST_CONVERSATION = booleanPreferencesKey("continue_last_conversation")
-        val PERSIST_SELECTED_MODEL = booleanPreferencesKey("persist_chat_selection")
-        val AUTO_SCROLL = booleanPreferencesKey("auto_scroll")
-        val TTS_READ_CODE_BLOCKS = booleanPreferencesKey("tts_read_code_blocks")
-        val ENABLE_VIBRATION = booleanPreferencesKey("enable_vibration")
-        val HIDE_STATUS_BAR = booleanPreferencesKey("hide_status_bar")
-        val HIDE_NAVIGATION_BAR = booleanPreferencesKey("hide_navigation_bar")
-        val DEBUG_MODE = booleanPreferencesKey("debug_mode")
-        val DEBUG_LOG_CATEGORIES = stringSetPreferencesKey("debug_log_categories")
-        val DEBUG_LOG_LEVEL = stringPreferencesKey("debug_log_level")
-        val SELECTED_LANGUAGE = stringPreferencesKey("selected_language")
-        val USE_SYSTEM_LANGUAGE = booleanPreferencesKey("use_system_language")
-        val FEATURES_LOGO_IMAGE = stringPreferencesKey("features_logo_image")
-        val USER_PROFILE = stringPreferencesKey("user_profile")
-        val SHOW_PROFILES_AS_GRID = booleanPreferencesKey("show_profiles_as_grid")
-        val SHOW_PROVIDERS_AS_GRID = booleanPreferencesKey("show_providers_as_grid")
-        val SHOW_MCP_AS_GRID = booleanPreferencesKey("show_mcp_as_grid")
-        val SHOW_SPEECH_AS_GRID = booleanPreferencesKey("show_speech_as_grid")
-        val PROVIDERS_COLLAPSED_SECTIONS = stringSetPreferencesKey("providers_collapsed_sections")
-        val MODEL_PICKER_COLLAPSED_GROUPS = stringSetPreferencesKey("model_picker_collapsed_groups")
-        val MODEL_PICKER_COLLAPSED_PROVIDERS = stringSetPreferencesKey("model_picker_collapsed_providers")
-        val LATEX_MODE = stringPreferencesKey("latex_mode")
-        val WORD_WRAP_MODE = stringPreferencesKey("word_wrap_mode")
-        val WORD_WRAP_COLUMN = intPreferencesKey("word_wrap_column")
-        val CODE_PREVIEW_ENABLED = booleanPreferencesKey("code_preview_enabled")
-        val CODE_BLOCK_DISPLAY_MODE = stringPreferencesKey("code_block_display_mode")
-        val CODE_BLOCK_MAX_LINES = intPreferencesKey("code_block_max_lines")
-        val CODE_BLOCK_INCLUDE_UNDEFINED = booleanPreferencesKey("code_block_include_undefined")
-        val MESSAGE_FONT_SIZE = intPreferencesKey("message_font_size")
-        val MESSAGE_FONT_SIZE_CUSTOM = booleanPreferencesKey("message_font_size_custom")
-        val MESSAGE_FONT_FAMILY = stringPreferencesKey("message_font_family")
-        val TOOL_ROUND_LIMIT_ENABLED = booleanPreferencesKey("tool_round_limit_enabled")
-        val TOOL_ROUND_LIMIT = intPreferencesKey("tool_round_limit")
-        val TOOL_CALL_STRATEGY = stringPreferencesKey("tool_call_strategy")
-        val TOOL_CALL_CONCURRENT_LIMIT = intPreferencesKey("tool_call_concurrent_limit")
-        val MCP_ATTACHMENTS = stringPreferencesKey("mcp_attachments")
-        val SCREEN_WAKELOCK_MODE = stringPreferencesKey("screen_wakelock_mode")
-        val AUTO_SUMMARY_ENABLED = booleanPreferencesKey("auto_summary_enabled")
-        val SUMMARY_SUGGESTION_ENABLED = booleanPreferencesKey("summary_suggestion_enabled")
-        val AUTO_SUMMARY_PERCENT = intPreferencesKey("auto_summary_percent")
-    }
-
-    /** Keys read only to migrate installations that still use the former flat preference schema. */
-    private object LegacyPreferenceKeys {
-        val SIDEBAR = stringPreferencesKey("sidebar_organization")
-        val SELECTED_PROFILE_ID = stringPreferencesKey("selected_profile_id")
-        val SELECTED_PROVIDER_ID = stringPreferencesKey("selected_provider_id")
-        val SELECTED_MODEL_ID = stringPreferencesKey("selected_model_id")
-        val DEFAULT_SYSTEM_PROMPT = stringPreferencesKey("default_system_prompt")
-        val LAST_ACTIVE_CONVERSATION_ID = stringPreferencesKey("last_active_conversation_id")
-        val MCP_PRESETS_INITIALIZED = booleanPreferencesKey("mcp_presets_initialized")
-        val CONTENT_API_PRESET_INITIALIZED = booleanPreferencesKey("content_api_preset_initialized")
-    }
 
     private val schemaMigrationMutex = Mutex()
     @Volatile private var legacySchemaMigrated = false
@@ -169,91 +77,10 @@ class AppPreferencesRepository(private val context: Context) {
         context.dataStore.edit { migrateLegacyLocaleKeys(it) }
     }
 
-    /** Disabled customization ignores appearance images but keeps the profile photo available. */
     private fun decodePreferences(
         preferences: Preferences,
         includeCustomization: Boolean = preferences[PreferenceKeys.CUSTOMIZATION_ENABLED] ?: true
-    ): AppPreferences {
-        val defaults = AppPreferences()
-        // Theme mode and AMOLED are general appearance settings, not Customization overrides.
-        val storedThemeMode = preferences[PreferenceKeys.THEME_MODE] ?: "SYSTEM"
-        val legacyAmoled = storedThemeMode == "AMOLED"
-        return AppPreferences(
-            chatRelations = decodeChatRelations(preferences),
-            selectedModel = decodeSelectedModel(preferences),
-            selectedSpeechServiceId = preferences[PreferenceKeys.SELECTED_SPEECH_SERVICE_ID],
-            customizationEnabled = preferences[PreferenceKeys.CUSTOMIZATION_ENABLED] ?: true,
-            themeMode = if (legacyAmoled) "DARK" else storedThemeMode,
-            useAmoled = preferences[PreferenceKeys.USE_AMOLED] ?: legacyAmoled,
-            useDynamicColor = if (includeCustomization) preferences[PreferenceKeys.USE_DYNAMIC_COLOR] ?: true else defaults.useDynamicColor,
-            colorSchemeName = when (if (includeCustomization) preferences[PreferenceKeys.COLOR_SCHEME_NAME] else null) {
-                "ORANGE", "SUNSET" -> "ORANGE"
-                "VIOLET" -> "VIOLET"
-                "CUSTOM" -> "CUSTOM"
-                else -> "SLATE" // Old blue/green/red/monochrome choices are retired.
-            },
-            customPalette = (if (includeCustomization) preferences[PreferenceKeys.CUSTOM_PALETTE] else null)?.let { raw ->
-                runCatching { Json.decodeFromString<CustomPalette>(raw) }.getOrNull()
-            } ?: CustomPalette(),
-            inputAreaTransparency = ((if (includeCustomization) preferences[PreferenceKeys.INPUT_AREA_TRANSPARENCY] else null)
-                ?: defaults.inputAreaTransparency).coerceIn(0f, 1f),
-            inputAreaBlur = ((if (includeCustomization) preferences[PreferenceKeys.INPUT_AREA_BLUR] else null)
-                ?: defaults.inputAreaBlur).coerceIn(0f, 32f),
-            itemTransparency = ((if (includeCustomization) preferences[PreferenceKeys.ITEM_TRANSPARENCY] else null)
-                ?: defaults.itemTransparency).coerceIn(0f, 1f),
-            instructionLibrary = decodeInstructionLibrary(preferences),
-            instructionSelectionMode = InstructionSelectionMode.fromValue(preferences[PreferenceKeys.INSTRUCTION_SELECTION_MODE]),
-            agentSkills = agentSkillsFromFiles(),
-            continueLastConversation = preferences[PreferenceKeys.CONTINUE_LAST_CONVERSATION] ?: false,
-            persistSelectedModel = preferences[PreferenceKeys.PERSIST_SELECTED_MODEL] ?: true,
-            autoScroll = preferences[PreferenceKeys.AUTO_SCROLL] ?: false,
-            ttsReadCodeBlocks = preferences[PreferenceKeys.TTS_READ_CODE_BLOCKS] ?: false,
-            enableVibration = preferences[PreferenceKeys.ENABLE_VIBRATION] ?: false,
-            hideStatusBar = preferences[PreferenceKeys.HIDE_STATUS_BAR] ?: false,
-            hideNavigationBar = preferences[PreferenceKeys.HIDE_NAVIGATION_BAR] ?: false,
-            debugMode = preferences[PreferenceKeys.DEBUG_MODE] ?: false,
-            debugLogCategories = DebugLogCategory.fromStored(preferences[PreferenceKeys.DEBUG_LOG_CATEGORIES]),
-            debugLogLevel = DebugLogLevel.fromStored(preferences[PreferenceKeys.DEBUG_LOG_LEVEL]),
-            selectedLanguage = preferences[PreferenceKeys.SELECTED_LANGUAGE] ?: "en",
-            useSystemLanguage = preferences[PreferenceKeys.USE_SYSTEM_LANGUAGE] ?: true,
-            featuresLogoImage = preferences[PreferenceKeys.FEATURES_LOGO_IMAGE]?.takeIf { it.isNotBlank() },
-            userProfile = if (includeCustomization) preferences[PreferenceKeys.USER_PROFILE]?.let { raw ->
-                runCatching { Json.decodeFromString<UserProfile>(raw) }.getOrNull()
-            } ?: UserProfile(photo = preferences[PreferenceKeys.FEATURES_LOGO_IMAGE]) else defaults.userProfile.copy(
-                photo = preferences[PreferenceKeys.FEATURES_LOGO_IMAGE]?.takeIf { it.isNotBlank() }
-            ),
-            showProfilesAsGrid = preferences[PreferenceKeys.SHOW_PROFILES_AS_GRID] ?: true,
-            showProvidersAsGrid = preferences[PreferenceKeys.SHOW_PROVIDERS_AS_GRID] ?: false,
-            showMcpAsGrid = preferences[PreferenceKeys.SHOW_MCP_AS_GRID] ?: false,
-            showSpeechAsGrid = preferences[PreferenceKeys.SHOW_SPEECH_AS_GRID] ?: false,
-            providersCollapsedSections = preferences[PreferenceKeys.PROVIDERS_COLLAPSED_SECTIONS].orEmpty(),
-            modelPickerCollapsedGroups = preferences[PreferenceKeys.MODEL_PICKER_COLLAPSED_GROUPS].orEmpty(),
-            modelPickerCollapsedProviders = preferences[PreferenceKeys.MODEL_PICKER_COLLAPSED_PROVIDERS].orEmpty(),
-            latexMode = preferences[PreferenceKeys.LATEX_MODE]?.takeIf { it == "OFF" } ?: "AUTO", // legacy "ON" now means AUTO
-            wordWrapMode = WordWrapMode.fromValue(preferences[PreferenceKeys.WORD_WRAP_MODE]),
-            wordWrapColumn = preferences[PreferenceKeys.WORD_WRAP_COLUMN]?.takeIf { it > 0 } ?: DEFAULT_WORD_WRAP_COLUMN,
-            codePreviewEnabled = preferences[PreferenceKeys.CODE_PREVIEW_ENABLED] ?: true,
-            codeBlockDisplayMode = CodeBlockDisplayMode.fromValue(preferences[PreferenceKeys.CODE_BLOCK_DISPLAY_MODE]),
-            codeBlockMaxLines = preferences[PreferenceKeys.CODE_BLOCK_MAX_LINES]?.coerceIn(1, 10_000)
-                ?: DEFAULT_CODE_BLOCK_MAX_LINES,
-            codeBlockIncludeUndefined = preferences[PreferenceKeys.CODE_BLOCK_INCLUDE_UNDEFINED] ?: false,
-            messageFontSize = preferences[PreferenceKeys.MESSAGE_FONT_SIZE]?.coerceIn(12, 24) ?: DEFAULT_MESSAGE_FONT_SIZE,
-            // Users who already picked a non-default size keep it.
-            messageFontSizeCustom = preferences[PreferenceKeys.MESSAGE_FONT_SIZE_CUSTOM]
-                ?: (preferences[PreferenceKeys.MESSAGE_FONT_SIZE]?.let { it != DEFAULT_MESSAGE_FONT_SIZE } ?: false),
-            messageFontFamily = MessageFontFamily.fromValue(preferences[PreferenceKeys.MESSAGE_FONT_FAMILY]),
-            toolRoundLimitEnabled = preferences[PreferenceKeys.TOOL_ROUND_LIMIT_ENABLED] ?: false,
-            toolRoundLimit = preferences[PreferenceKeys.TOOL_ROUND_LIMIT]?.coerceIn(1, MAX_TOOL_ROUND_LIMIT) ?: DEFAULT_TOOL_ROUND_LIMIT,
-            toolCallStrategy = ToolCallStrategy.fromValue(preferences[PreferenceKeys.TOOL_CALL_STRATEGY]),
-            toolCallConcurrentLimit = preferences[PreferenceKeys.TOOL_CALL_CONCURRENT_LIMIT]?.coerceIn(1, MAX_TOOL_CALL_CONCURRENT_LIMIT) ?: DEFAULT_TOOL_CALL_CONCURRENT_LIMIT,
-            mcpAttachments = McpAttachmentSettings.decode(preferences[PreferenceKeys.MCP_ATTACHMENTS]),
-            screenWakelockMode = ScreenWakelockMode.fromValue(preferences[PreferenceKeys.SCREEN_WAKELOCK_MODE]),
-            autoSummaryEnabled = preferences[PreferenceKeys.AUTO_SUMMARY_ENABLED] ?: true,
-            summarySuggestionEnabled = preferences[PreferenceKeys.SUMMARY_SUGGESTION_ENABLED] ?: true,
-            autoSummaryPercent = preferences[PreferenceKeys.AUTO_SUMMARY_PERCENT]
-                ?.coerceIn(MIN_AUTO_SUMMARY_PERCENT, MAX_AUTO_SUMMARY_PERCENT) ?: DEFAULT_AUTO_SUMMARY_PERCENT
-        )
-    }
+    ): AppPreferences = decodeAppPreferences(preferences, includeCustomization, ::agentSkillsFromFiles)
 
     /** Full-fidelity export retains saved appearance even while rendering is disabled. */
     suspend fun backupSnapshot(): AppPreferences =
@@ -271,70 +98,8 @@ class AppPreferencesRepository(private val context: Context) {
     /** Collapses the previous flat DataStore keys into the current grouped schema once. */
     private suspend fun migrateLegacyPreferenceSchema() = schemaMigrationMutex.withLock {
         if (legacySchemaMigrated) return@withLock
-        context.dataStore.edit { preferences ->
-            val hasLegacySkillList = preferences[PreferenceKeys.AGENT_SKILLS]?.let { raw ->
-                runCatching { Json.decodeFromString<AgentSkills>(raw) }.isFailure &&
-                    runCatching { Json.decodeFromString<List<AgentSkill>>(raw) }.isSuccess
-            } ?: false
-            val hasLegacyData = preferences.contains(LegacyPreferenceKeys.SIDEBAR) ||
-                preferences.contains(LegacyPreferenceKeys.SELECTED_PROFILE_ID) ||
-                preferences.contains(LegacyPreferenceKeys.SELECTED_PROVIDER_ID) ||
-                preferences.contains(LegacyPreferenceKeys.SELECTED_MODEL_ID) ||
-                preferences.contains(LegacyPreferenceKeys.DEFAULT_SYSTEM_PROMPT) ||
-                preferences.contains(LegacyPreferenceKeys.LAST_ACTIVE_CONVERSATION_ID) ||
-                preferences.contains(LegacyPreferenceKeys.MCP_PRESETS_INITIALIZED) ||
-                preferences.contains(LegacyPreferenceKeys.CONTENT_API_PRESET_INITIALIZED) ||
-                hasLegacySkillList
-            if (!hasLegacyData) return@edit
-
-            val relations = preferences[PreferenceKeys.CHAT_RELATIONS]?.let { raw ->
-                runCatching { Json.decodeFromString<ChatRelations>(raw) }.getOrNull()
-            } ?: ChatRelations(
-                sidebar = decodeSidebar(preferences[LegacyPreferenceKeys.SIDEBAR]),
-                lastActiveConversationId = preferences[LegacyPreferenceKeys.LAST_ACTIVE_CONVERSATION_ID],
-                mcpPresetsInitialized = preferences[LegacyPreferenceKeys.MCP_PRESETS_INITIALIZED] ?: false,
-                contentApiPresetInitialized = preferences[LegacyPreferenceKeys.CONTENT_API_PRESET_INITIALIZED] ?: false
-            )
-            preferences[PreferenceKeys.CHAT_RELATIONS] = Json.encodeToString(relations)
-
-            val selectedModel = preferences[PreferenceKeys.SELECTED_MODEL]?.let { raw ->
-                runCatching { Json.decodeFromString<SelectedModel>(raw) }.getOrNull()
-            } ?: SelectedModel(
-                providerId = preferences[LegacyPreferenceKeys.SELECTED_PROVIDER_ID] ?: "",
-                modelId = preferences[LegacyPreferenceKeys.SELECTED_MODEL_ID] ?: ""
-            )
-            preferences[PreferenceKeys.SELECTED_MODEL] = Json.encodeToString(selectedModel)
-
-            val library = preferences[PreferenceKeys.INSTRUCTION_LIBRARY]?.let { raw ->
-                runCatching { Json.decodeFromString<InstructionLibrary>(raw) }.getOrNull()
-            } ?: InstructionLibrary.fromLegacy(preferences[LegacyPreferenceKeys.DEFAULT_SYSTEM_PROMPT] ?: "")
-            preferences[PreferenceKeys.INSTRUCTION_LIBRARY] = Json.encodeToString(library)
-
-            val rawSkills = preferences[PreferenceKeys.AGENT_SKILLS]
-            val skills = rawSkills?.let { raw ->
-                runCatching { Json.decodeFromString<AgentSkills>(raw) }.getOrNull()
-                    ?: runCatching { AgentSkills(Json.decodeFromString<List<AgentSkill>>(raw)) }.getOrNull()
-            } ?: AgentSkills()
-            preferences[PreferenceKeys.AGENT_SKILLS] = Json.encodeToString(skills)
-
-            removeLegacyChatRelationKeys(preferences)
-            preferences.remove(LegacyPreferenceKeys.SELECTED_PROVIDER_ID)
-            preferences.remove(LegacyPreferenceKeys.SELECTED_MODEL_ID)
-            preferences.remove(LegacyPreferenceKeys.DEFAULT_SYSTEM_PROMPT)
-        }
+        context.dataStore.edit { migrateLegacyAppPreferences(it) }
         legacySchemaMigrated = true
-    }
-
-    private fun decodeChatRelations(preferences: Preferences): ChatRelations {
-        preferences[PreferenceKeys.CHAT_RELATIONS]?.let { raw ->
-            runCatching { Json.decodeFromString<ChatRelations>(raw) }.getOrNull()?.let { return it }
-        }
-        return ChatRelations(
-            sidebar = decodeSidebar(preferences[LegacyPreferenceKeys.SIDEBAR]),
-            lastActiveConversationId = preferences[LegacyPreferenceKeys.LAST_ACTIVE_CONVERSATION_ID],
-            mcpPresetsInitialized = preferences[LegacyPreferenceKeys.MCP_PRESETS_INITIALIZED] ?: false,
-            contentApiPresetInitialized = preferences[LegacyPreferenceKeys.CONTENT_API_PRESET_INITIALIZED] ?: false
-        )
     }
 
     private fun agentSkillsFromFiles(): AgentSkills {
@@ -368,32 +133,6 @@ class AppPreferencesRepository(private val context: Context) {
         context.dataStore.edit { it.remove(PreferenceKeys.AGENT_SKILLS) }
     }
 
-    private fun decodeSelectedModel(preferences: Preferences): SelectedModel =
-        preferences[PreferenceKeys.SELECTED_MODEL]?.let { raw ->
-            runCatching { Json.decodeFromString<SelectedModel>(raw) }.getOrNull()
-        } ?: SelectedModel(
-            providerId = preferences[LegacyPreferenceKeys.SELECTED_PROVIDER_ID] ?: "",
-            modelId = preferences[LegacyPreferenceKeys.SELECTED_MODEL_ID] ?: ""
-        )
-
-    private fun decodeInstructionLibrary(preferences: Preferences): InstructionLibrary =
-        preferences[PreferenceKeys.INSTRUCTION_LIBRARY]?.let { raw ->
-            runCatching { Json.decodeFromString<InstructionLibrary>(raw) }.getOrNull()
-        } ?: InstructionLibrary.fromLegacy(preferences[LegacyPreferenceKeys.DEFAULT_SYSTEM_PROMPT] ?: "")
-
-    private fun decodeAgentSkills(raw: String?): AgentSkills = raw?.let { value ->
-        runCatching { Json.decodeFromString<AgentSkills>(value) }.getOrNull()
-            ?: runCatching { AgentSkills(Json.decodeFromString<List<AgentSkill>>(value)) }.getOrNull()
-    } ?: AgentSkills()
-
-    private fun removeLegacyChatRelationKeys(preferences: androidx.datastore.preferences.core.MutablePreferences) {
-        preferences.remove(LegacyPreferenceKeys.SIDEBAR)
-        preferences.remove(LegacyPreferenceKeys.LAST_ACTIVE_CONVERSATION_ID)
-        preferences.remove(LegacyPreferenceKeys.MCP_PRESETS_INITIALIZED)
-        preferences.remove(LegacyPreferenceKeys.CONTENT_API_PRESET_INITIALIZED)
-        preferences.remove(LegacyPreferenceKeys.SELECTED_PROFILE_ID)
-    }
-
     private suspend fun updateChatRelations(transform: (ChatRelations) -> ChatRelations) {
         state.mutate({ it.copy(chatRelations = transform(it.chatRelations)) }) {
             context.dataStore.edit { preferences ->
@@ -406,10 +145,7 @@ class AppPreferencesRepository(private val context: Context) {
 
     private val state = ImmediateState(storedPreferences)
     val appPreferencesFlow: Flow<AppPreferences> = state.flow
-
-    private fun decodeSidebar(raw: String?): SidebarOrganization = raw?.let {
-        runCatching { Json.decodeFromString<SidebarOrganization>(it) }.getOrNull()
-    } ?: SidebarOrganization()
+    internal val currentPreferences: AppPreferences? get() = state.value
 
     suspend fun updateSidebar(transform: (SidebarOrganization) -> SidebarOrganization) {
         updateChatRelations { relations ->
@@ -445,6 +181,35 @@ class AppPreferencesRepository(private val context: Context) {
         }
     }
 
+    suspend fun setSelectedVoiceServiceId(id: String?) {
+        val selected = id?.takeIf { it.isNotBlank() }
+        state.mutate({ it.copy(selectedVoiceServiceId = selected) }) {
+            context.dataStore.edit {
+                if (selected == null) it.remove(PreferenceKeys.SELECTED_VOICE_SERVICE_ID)
+                else it[PreferenceKeys.SELECTED_VOICE_SERVICE_ID] = selected
+            }
+        }
+    }
+
+    suspend fun setShowVoiceAsGrid(isGrid: Boolean) {
+        state.mutate({ it.copy(showVoiceAsGrid = isGrid) }) {
+            context.dataStore.edit { it[PreferenceKeys.SHOW_VOICE_AS_GRID] = isGrid }
+        }
+    }
+
+    suspend fun setVoiceModeEnabled(enabled: Boolean) {
+        state.mutate({ it.copy(voiceModeEnabled = enabled) }) {
+            context.dataStore.edit { it[PreferenceKeys.VOICE_MODE_ENABLED] = enabled }
+        }
+    }
+
+    suspend fun setVoiceAutoSendDelay(seconds: Float) {
+        val delay = normalizeVoiceDelay(seconds)
+        state.mutate({ it.copy(voiceAutoSendDelaySeconds = delay) }) {
+            context.dataStore.edit { it[PreferenceKeys.VOICE_AUTO_SEND_DELAY] = delay }
+        }
+    }
+
     suspend fun setThemeMode(mode: String) {
         state.mutate({ it.copy(themeMode = if (mode == "AMOLED") "DARK" else mode, useAmoled = it.useAmoled || mode == "AMOLED") }) {
             context.dataStore.edit { preferences ->
@@ -467,21 +232,21 @@ class AppPreferencesRepository(private val context: Context) {
         }
     }
     suspend fun setItemTransparency(value: Float) {
-        val adjusted = value.coerceIn(0f, 1f)
+        val adjusted = value.coerceIn(TRANSPARENCY_RANGE)
         state.mutate({ it.copy(itemTransparency = adjusted) }) {
             context.dataStore.edit { it[PreferenceKeys.ITEM_TRANSPARENCY] = adjusted }
         }
     }
 
     suspend fun setInputAreaTransparency(value: Float) {
-        val adjusted = value.coerceIn(0f, 1f)
+        val adjusted = value.coerceIn(TRANSPARENCY_RANGE)
         state.mutate({ it.copy(inputAreaTransparency = adjusted) }) {
             context.dataStore.edit { it[PreferenceKeys.INPUT_AREA_TRANSPARENCY] = adjusted }
         }
     }
 
     suspend fun setInputAreaBlur(value: Float) {
-        val adjusted = value.coerceIn(0f, 32f)
+        val adjusted = value.coerceIn(INPUT_AREA_BLUR_RANGE)
         state.mutate({ it.copy(inputAreaBlur = adjusted) }) {
             context.dataStore.edit { it[PreferenceKeys.INPUT_AREA_BLUR] = adjusted }
         }
@@ -783,7 +548,7 @@ class AppPreferencesRepository(private val context: Context) {
     }
 
     suspend fun setWordWrapColumn(column: Int) {
-        require(column > 0)
+        require(column in WORD_WRAP_COLUMN_RANGE)
         state.mutate({ it.copy(wordWrapColumn = column) }) {
             context.dataStore.edit { it[PreferenceKeys.WORD_WRAP_COLUMN] = column }
         }
@@ -802,7 +567,7 @@ class AppPreferencesRepository(private val context: Context) {
     }
 
     suspend fun setCodeBlockMaxLines(lines: Int) {
-        require(lines in 1..10_000)
+        require(lines in CODE_BLOCK_MAX_LINES_RANGE)
         state.mutate({ it.copy(codeBlockMaxLines = lines) }) {
             context.dataStore.edit { it[PreferenceKeys.CODE_BLOCK_MAX_LINES] = lines }
         }
@@ -815,7 +580,7 @@ class AppPreferencesRepository(private val context: Context) {
     }
 
     suspend fun setMessageFontSize(size: Int) {
-        require(size in 12..24)
+        require(size in MESSAGE_FONT_SIZE_RANGE)
         state.mutate({ it.copy(messageFontSize = size) }) {
             context.dataStore.edit { it[PreferenceKeys.MESSAGE_FONT_SIZE] = size }
         }
@@ -834,7 +599,7 @@ class AppPreferencesRepository(private val context: Context) {
     }
 
     suspend fun setToolRoundLimit(limit: Int) {
-        require(limit in 1..MAX_TOOL_ROUND_LIMIT)
+        require(limit in TOOL_ROUND_LIMIT_RANGE)
         state.mutate({ it.copy(toolRoundLimit = limit) }) {
             context.dataStore.edit { it[PreferenceKeys.TOOL_ROUND_LIMIT] = limit }
         }
@@ -847,7 +612,7 @@ class AppPreferencesRepository(private val context: Context) {
     }
 
     suspend fun setToolCallConcurrentLimit(limit: Int) {
-        require(limit in 1..MAX_TOOL_CALL_CONCURRENT_LIMIT)
+        require(limit in TOOL_CALL_CONCURRENT_LIMIT_RANGE)
         state.mutate({ it.copy(toolCallConcurrentLimit = limit) }) {
             context.dataStore.edit { it[PreferenceKeys.TOOL_CALL_CONCURRENT_LIMIT] = limit }
         }
@@ -873,7 +638,7 @@ class AppPreferencesRepository(private val context: Context) {
     }
 
     suspend fun setAutoSummaryPercent(percent: Int) {
-        require(percent in MIN_AUTO_SUMMARY_PERCENT..MAX_AUTO_SUMMARY_PERCENT)
+        require(percent in AUTO_SUMMARY_PERCENT_RANGE)
         state.mutate({ it.copy(autoSummaryPercent = percent) }) {
             context.dataStore.edit { it[PreferenceKeys.AUTO_SUMMARY_PERCENT] = percent }
         }
@@ -892,8 +657,8 @@ class AppPreferencesRepository(private val context: Context) {
     }
 
     /** Replaces the complete preference snapshot during a full application restore. */
-    suspend fun replace(preferences: AppPreferences) {
-        val restoredSkills = preferences.agentSkills.skills
+    suspend fun replace(snapshot: AppPreferences, skillFiles: Map<String, File> = emptyMap()) {
+        val restoredSkills = snapshot.agentSkills.skills
             .filterNot { it.id == DEFAULT_AGENT_SKILL_ID ||
                 normalizeAgentSkillName(it.name) == DEFAULT_AGENT_SKILL_ID }
             .map { skill ->
@@ -908,9 +673,9 @@ class AppPreferencesRepository(private val context: Context) {
             }
             .filter { it.content.isNotBlank() }
             .distinctBy { it.name }
-        val restoredSkillGroup = skillsWithBundledDefault(restoredSkills)
-        state.mutate({ preferences.copy(agentSkills = restoredSkillGroup) }) {
-            agentSkillsStore.replaceAll(restoredSkills)
+        val preferences = snapshot.normalizedStorageValues().copy(agentSkills = skillsWithBundledDefault(restoredSkills))
+        state.mutate({ preferences }) {
+            agentSkillsStore.replaceAll(restoredSkills, skillFiles)
             context.dataStore.edit { stored ->
                 val notificationRequest = stored[backgroundNotificationRequestedKey]
                 stored.clear()
@@ -924,9 +689,9 @@ class AppPreferencesRepository(private val context: Context) {
                 stored[PreferenceKeys.USE_DYNAMIC_COLOR] = preferences.useDynamicColor
                 stored[PreferenceKeys.COLOR_SCHEME_NAME] = preferences.colorSchemeName
                 stored[PreferenceKeys.CUSTOM_PALETTE] = Json.encodeToString(preferences.customPalette)
-                stored[PreferenceKeys.INPUT_AREA_TRANSPARENCY] = preferences.inputAreaTransparency.coerceIn(0f, 1f)
-                stored[PreferenceKeys.INPUT_AREA_BLUR] = preferences.inputAreaBlur.coerceIn(0f, 32f)
-                stored[PreferenceKeys.ITEM_TRANSPARENCY] = preferences.itemTransparency.coerceIn(0f, 1f)
+                stored[PreferenceKeys.INPUT_AREA_TRANSPARENCY] = preferences.inputAreaTransparency
+                stored[PreferenceKeys.INPUT_AREA_BLUR] = preferences.inputAreaBlur
+                stored[PreferenceKeys.ITEM_TRANSPARENCY] = preferences.itemTransparency
                 stored[PreferenceKeys.INSTRUCTION_LIBRARY] = Json.encodeToString(preferences.instructionLibrary)
                 stored[PreferenceKeys.INSTRUCTION_SELECTION_MODE] = preferences.instructionSelectionMode.value
                 stored[PreferenceKeys.CONTINUE_LAST_CONVERSATION] = preferences.continueLastConversation
@@ -946,6 +711,12 @@ class AppPreferencesRepository(private val context: Context) {
                 stored[PreferenceKeys.SHOW_PROFILES_AS_GRID] = preferences.showProfilesAsGrid
                 stored[PreferenceKeys.SHOW_PROVIDERS_AS_GRID] = preferences.showProvidersAsGrid
                 stored[PreferenceKeys.SHOW_MCP_AS_GRID] = preferences.showMcpAsGrid
+                preferences.selectedVoiceServiceId?.let {
+                    stored[PreferenceKeys.SELECTED_VOICE_SERVICE_ID] = it
+                }
+                stored[PreferenceKeys.SHOW_VOICE_AS_GRID] = preferences.showVoiceAsGrid
+                stored[PreferenceKeys.VOICE_MODE_ENABLED] = preferences.voiceModeEnabled
+                stored[PreferenceKeys.VOICE_AUTO_SEND_DELAY] = preferences.voiceAutoSendDelaySeconds
                 stored[PreferenceKeys.SHOW_SPEECH_AS_GRID] = preferences.showSpeechAsGrid
                 stored[PreferenceKeys.PROVIDERS_COLLAPSED_SECTIONS] = preferences.providersCollapsedSections
                 stored[PreferenceKeys.MODEL_PICKER_COLLAPSED_GROUPS] = preferences.modelPickerCollapsedGroups

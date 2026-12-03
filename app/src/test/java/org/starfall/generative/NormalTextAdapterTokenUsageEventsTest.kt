@@ -31,6 +31,7 @@ import org.starfall.generative.shared.model.api.ModelApiType
 import org.starfall.generative.shared.model.auth.Authorization
 import org.starfall.generative.shared.model.generation.GenerationEvent
 import org.starfall.generative.shared.model.generation.TokenUsage
+import org.starfall.generative.shared.model.generation.UNEXPECTED_STREAM_END
 import org.starfall.generative.shared.model.provider.ModelProvider
 import org.starfall.generative.shared.model.provider.ProviderConfiguration
 import java.util.concurrent.TimeUnit
@@ -73,11 +74,13 @@ class NormalTextAdapterTokenUsageEventsTest {
             "event: ${Json.parseToJsonElement(it).jsonObject["type"]!!.jsonPrimitive.content}\ndata: $it\n\n"
         })
 
-    private fun chatChunk(usage: String = "null", text: String? = null) = buildJsonObject {
+    private fun chatChunk(usage: String = "null", text: String? = null, finishReason: String? = null) = buildJsonObject {
         put("id", "chat-usage"); put("object", "chat.completion.chunk"); put("created", 1); put("model", "custom")
         put("choices", buildJsonArray {
-            if (text != null) add(buildJsonObject {
-                put("index", 0); put("delta", buildJsonObject { put("content", text) })
+            if (text != null || finishReason != null) add(buildJsonObject {
+                put("index", 0)
+                put("delta", buildJsonObject { if (text != null) put("content", text) })
+                finishReason?.let { put("finish_reason", it) }
             })
         })
         put("usage", Json.parseToJsonElement(usage))
@@ -87,7 +90,7 @@ class NormalTextAdapterTokenUsageEventsTest {
         ModelApiType.OPENAI -> """{"id":"chat","object":"chat.completion","created":1,"model":"custom","choices":[{"index":0,"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}],"usage":$usage}"""
         ModelApiType.OPENAI_RESPONSES -> """{"id":"resp","object":"response","created_at":1,"status":"completed","model":"custom","error":null,"output":[{"type":"message","id":"msg","status":"completed","role":"assistant","content":[{"type":"output_text","text":"ok","annotations":[]}]}],"usage":$usage}"""
         ModelApiType.ANTHROPIC -> """{"id":"msg","type":"message","role":"assistant","model":"custom","content":[{"type":"text","text":"ok"}],"stop_reason":"end_turn","stop_sequence":null,"usage":$usage}"""
-        ModelApiType.GOOGLE -> """{"candidates":[{"content":{"role":"model","parts":[{"text":"ok"}]}}],"usageMetadata":$usage}"""
+        ModelApiType.GOOGLE -> """{"candidates":[{"content":{"role":"model","parts":[{"text":"ok"}]},"finishReason":"STOP"}],"usageMetadata":$usage}"""
         ModelApiType.OLLAMA -> """{"message":{"role":"assistant","content":"ok"},"done":true,$usage}"""
         else -> error("Not a normal text protocol: $type")
     }
@@ -157,7 +160,7 @@ class NormalTextAdapterTokenUsageEventsTest {
     @Test fun openAiRequestsUsageAndReadsFinalEmptyChoicesChunk() = runBlocking {
         MockWebServer().use { server ->
             server.enqueue(sse(chatChunk(text = "ok"), chatChunk("""{"prompt_tokens":10,"completion_tokens":1}"""),
-                chatChunk("""{"prompt_tokens":10,"completion_tokens":2}"""),
+                chatChunk("""{"prompt_tokens":10,"completion_tokens":2}""", finishReason = "stop"),
                 """{"usage":{"prompt_tokens":10,"completion_tokens":3}}""", "[DONE]"))
             assertEvents(adapter(ModelApiType.OPENAI).stream(request(server, ModelApiType.OPENAI)).toList(), TokenUsage(10, 3))
             val body = Json.parseToJsonElement(server.takeRequest(5, TimeUnit.SECONDS)!!.body.readUtf8()).jsonObject
@@ -170,7 +173,7 @@ class NormalTextAdapterTokenUsageEventsTest {
         MockWebServer().use { server ->
             server.enqueue(sse(chatChunk("""{"prompt_tokens":0}""", "ok"),
                 chatChunk("""{"prompt_tokens":0,"completion_tokens":"bad"}"""),
-                chatChunk("""{"prompt_tokens":-1,"completion_tokens":3}"""), "[DONE]"))
+                chatChunk("""{"prompt_tokens":-1,"completion_tokens":3}""", finishReason = "stop"), "[DONE]"))
             assertEvents(adapter(ModelApiType.OPENAI).stream(request(server, ModelApiType.OPENAI)).toList(), TokenUsage(0))
         }
     }
@@ -179,14 +182,14 @@ class NormalTextAdapterTokenUsageEventsTest {
         MockWebServer().use { server ->
             val adapter = adapter(ModelApiType.OPENAI)
             val request = request(server, ModelApiType.OPENAI)
-            server.enqueue(sse(chatChunk("""{"prompt_tokens":10,"completion_tokens":3}""", "ok"), "[DONE]"))
-            server.enqueue(sse(chatChunk(text = "ok"), "[DONE]"))
+            server.enqueue(sse(chatChunk("""{"prompt_tokens":10,"completion_tokens":3}""", "ok", "stop"), "[DONE]"))
+            server.enqueue(sse(chatChunk(text = "ok", finishReason = "stop"), "[DONE]"))
             assertEvents(adapter.stream(request).toList(), TokenUsage(10, 3))
             assertEvents(adapter.stream(request).toList(), null)
         }
     }
 
-    @Test fun responsesUseCompletedAndIncompleteFinalUsageRatherThanCreatedUsage() = runBlocking {
+    @Test fun responsesUsesCompletedUsageAndRejectsIncompleteResponses() = runBlocking {
         for (terminal in listOf("completed", "incomplete")) MockWebServer().use { server ->
             val created = completeBody(ModelApiType.OPENAI_RESPONSES, """{"input_tokens":999,"output_tokens":999}""")
             val finalResponse = completeBody(ModelApiType.OPENAI_RESPONSES, """{"input_tokens":10,"output_tokens":3}""")
@@ -195,8 +198,16 @@ class NormalTextAdapterTokenUsageEventsTest {
                 """{"type":"response.created","sequence_number":0,"response":$created}""",
                 """{"type":"response.output_text.delta","sequence_number":1,"item_id":"msg","output_index":0,"content_index":0,"delta":"ok"}""",
                 """{"type":"response.$terminal","sequence_number":2,"response":$finalResponse}"""))
-            assertEvents(adapter(ModelApiType.OPENAI_RESPONSES).stream(request(server, ModelApiType.OPENAI_RESPONSES)).toList(),
-                TokenUsage(10, 3))
+            val events = mutableListOf<GenerationEvent>()
+            val outcome = runCatching {
+                adapter(ModelApiType.OPENAI_RESPONSES).stream(request(server, ModelApiType.OPENAI_RESPONSES)).toList(events)
+            }
+            if (terminal == "completed") {
+                assertEvents(outcome.getOrThrow(), TokenUsage(10, 3))
+            } else {
+                assertEquals(UNEXPECTED_STREAM_END, outcome.exceptionOrNull()?.message)
+                assertEvents(events, null)
+            }
         }
     }
 

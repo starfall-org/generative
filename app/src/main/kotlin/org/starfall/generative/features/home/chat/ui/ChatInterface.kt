@@ -1,5 +1,6 @@
 package org.starfall.generative.features.home.chat.ui
 
+import org.starfall.generative.features.home.chat.ui.input.LocalChatVoiceControls
 import org.starfall.generative.R
 import org.starfall.generative.features.home.BottomSheetsLinkState
 
@@ -227,6 +228,13 @@ fun ChatInterface(
             if (!isGenerating) resumeFollowing()
         }
         return accepted
+    }
+    val voiceControls = LocalChatVoiceControls.current
+    if (foreground && voiceControls != null) SideEffect {
+        voiceControls.registerSubmit(conversationId) { text ->
+            clearSubmissionErrors()
+            onSubmissionResult(onSendMessageWithSkill(text, emptyList(), false, null))
+        }
     }
     fun submitMessage(action: () -> Boolean): Boolean {
         clearSubmissionErrors()

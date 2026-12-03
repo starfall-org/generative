@@ -48,34 +48,19 @@ class AppMenuScreenTest {
             MaterialTheme {
                 var page by remember { mutableStateOf("features") }
                 when (page) {
-                    "AppSettings" -> Scaffold(
-                        topBar = {
-                            MainAppbar(
-                                title = stringResource(R.string.settings_general_settings),
-                                onBack = { page = "features" }
-                            )
-                        }
-                    ) { padding ->
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(padding)
-                                .padding(horizontal = 16.dp, vertical = 8.dp)
-                        ) {
-                            AppSettings(
-                                appPreferences = AppPreferences(),
-                                onThemeChange = {}, onAmoledChange = {},
-                                onHideStatusBarChange = {}, onWordWrapModeChange = {}, onWordWrapColumnChange = {},
-                                onCodePreviewEnabledChange = {}, onCodeBlockDisplayModeChange = {}, onCodeBlockMaxLinesChange = {},
-                                onCodeBlockIncludeUndefinedChange = {}, onMessageFontSizeChange = {}, onMessageFontSizeCustomChange = {},
-                                onMessageFontFamilyChange = {}, onContinueLastConversationChange = {}, onPersistSelectedModelChange = {},
-                                onAutoScrollChange = autoScroll, onEnableVibrationChange = {}, onLatexModeChange = {},
-                                onTtsReadCodeBlocksChange = {}, onToolRoundLimitEnabledChange = {}, onToolRoundLimitChange = {},
-                                onToolCallStrategyChange = {}, onToolCallConcurrentLimitChange = {}, onScreenWakelockModeChange = {},
-                                onAppLanguageChange = { _, _ -> }
-                            )
-                        }
-                    }
+                    "AppSettings" -> AppSettings(
+                        onBack = { page = "features" },
+                        appPreferences = AppPreferences(),
+                        onThemeChange = {}, onAmoledChange = {},
+                        onHideStatusBarChange = {}, onHideNavigationBarChange = {}, onWordWrapModeChange = {}, onWordWrapColumnChange = {},
+                        onCodePreviewEnabledChange = {}, onCodeBlockDisplayModeChange = {}, onCodeBlockMaxLinesChange = {},
+                        onCodeBlockIncludeUndefinedChange = {}, onMessageFontSizeChange = {}, onMessageFontSizeCustomChange = {},
+                        onMessageFontFamilyChange = {}, onContinueLastConversationChange = {}, onPersistSelectedModelChange = {},
+                        onAutoScrollChange = autoScroll, onEnableVibrationChange = {}, onLatexModeChange = {},
+                        onTtsReadCodeBlocksChange = {}, onToolRoundLimitEnabledChange = {}, onToolRoundLimitChange = {},
+                        onToolCallStrategyChange = {}, onToolCallConcurrentLimitChange = {}, onScreenWakelockModeChange = {},
+                        onAppLanguageChange = { _, _ -> }
+                    )
                     "About" -> Scaffold(
                         topBar = {
                             MainAppbar(

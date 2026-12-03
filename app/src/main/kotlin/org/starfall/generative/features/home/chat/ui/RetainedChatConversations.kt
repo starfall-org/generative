@@ -23,7 +23,12 @@ internal fun retainedHeapFraction(used: Long, maximum: Long): Float {
 private const val EMPTY_CHAT_ID = "__empty_chat__"
 
 /** Keeps visited chat compositions until heap pressure or Android memory callbacks evict LRU pages. */
-internal class RetainedChatPages : EvictableCache {
+internal class RetainedChatPages(
+    private val heapFraction: () -> Float = {
+        val heap = Runtime.getRuntime()
+        retainedHeapFraction(heap.totalMemory() - heap.freeMemory(), heap.maxMemory())
+    }
+) : EvictableCache {
     val ids = mutableStateListOf<String>()
     private val snapshots = mutableMapOf<String, Conversation>()
     private val selections = mutableMapOf<String, ChatAttachmentSelection>()
@@ -55,11 +60,7 @@ internal class RetainedChatPages : EvictableCache {
             if (cached != id && cached !in availableIds) remove(cached)
         }
         // Read heap use only on navigation, not for every incoming streaming chunk.
-        if (switching) {
-            val heap = Runtime.getRuntime()
-            val used = heap.totalMemory() - heap.freeMemory()
-            trimInactive(retainedHeapFraction(used, heap.maxMemory()))
-        }
+        if (switching) trimInactive(heapFraction())
     }
 
     fun discard(conversationIds: Set<String>) {

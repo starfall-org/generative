@@ -1,5 +1,6 @@
 package org.starfall.generative.features.menu.ui
 
+import org.starfall.generative.shared.ui.inputs.hapticClick
 import org.starfall.generative.shared.ui.lists.FadingLazyColumn
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -79,8 +80,9 @@ fun AppMenuScreen(
     onNavigateToMcp: () -> Unit = {},
     onNavigateToCustomHttpTools: () -> Unit = {},
     onNavigateToSpeech: () -> Unit = {},
+    onNavigateToVoice: () -> Unit = {},
     onNavigateToRemoteMachines: () -> Unit = {},
-    onNavigateToServerConnections: () -> Unit = {},
+    onNavigateToServerRuntime: () -> Unit = {},
     onNavigateToStorage: () -> Unit = {},
     onNavigateToAppSettings: () -> Unit = {},
     onNavigateToIcons: () -> Unit = {},
@@ -165,6 +167,10 @@ fun AppMenuScreen(
                     ComponentGroupSlot("speech") { modifier, shape ->
                         FeatureButton(stringResource(R.string.speech_synthesis_services), FluentUi.Regular.PersonVoice,
                             onNavigateToSpeech, modifier, shape, "speech")
+                    },
+                    ComponentGroupSlot("voice") { modifier, shape ->
+                        FeatureButton(stringResource(R.string.voice_services), FluentUi.Regular.PersonVoice,
+                            onNavigateToVoice, modifier, shape, "voice")
                     }
                 )
             )
@@ -196,7 +202,7 @@ fun AppMenuScreen(
                         onNavigateToRemoteMachines, modifier, shape, "remote")
                 }, ComponentGroupSlot("server-connection") { modifier, shape ->
                     FeatureButton(stringResource(R.string.server_connection), FluentUi.Regular.PlugConnected,
-                        onNavigateToServerConnections, modifier, shape, "server-connection")
+                        onNavigateToServerRuntime, modifier, shape, "server-connection")
                 })
             )
         }
@@ -241,7 +247,7 @@ fun AppMenuScreen(
         }
     }
     IconButton(
-        onClick = onNavigateToChat,
+        onClick = hapticClick(onNavigateToChat),
         modifier = Modifier.align(Alignment.TopStart)
             .padding(
                 start = 16.dp + safeDrawing.calculateStartPadding(layoutDirection),
@@ -269,7 +275,7 @@ private fun FeatureButton(
     tag: String
 ) {
     Surface(
-        onClick = onClick,
+        onClick = hapticClick(onClick),
         modifier = modifier.testTag("app-menu-$tag"),
         shape = shape,
         color = prominentContainerColor(),

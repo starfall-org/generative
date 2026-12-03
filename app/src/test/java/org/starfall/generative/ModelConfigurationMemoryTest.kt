@@ -50,11 +50,11 @@ class ModelConfigurationMemoryTest {
     @Test fun backgroundEditorWritesFinishInOrderBeforeBackupSnapshot() = runBlocking {
         val memory = ModelConfigurationMemory(context)
         memory.rememberInBackground("provider/background-memory-test",
-            ModelConfiguration(modelType = ModelType.TEXT_GENERATION, contextWindowTokens = 2048))
+            ModelConfiguration(modelType = ModelType.TEXT_GENERATION, contextWindowTokens = 160_000))
         memory.rememberInBackground("provider/background-memory-test",
-            ModelConfiguration(modelType = ModelType.TEXT_GENERATION, contextWindowTokens = 4096))
+            ModelConfiguration(modelType = ModelType.TEXT_GENERATION, contextWindowTokens = 180_000))
         withTimeout(5_000) { memory.awaitBackgroundWrites() }
-        assertEquals(4096, ModelConfigurationMemory(context).get("background-memory-test")!!.contextWindowTokens)
+        assertEquals(180_000, ModelConfigurationMemory(context).get("background-memory-test")!!.contextWindowTokens)
     }
 
     @Test fun portableMemoryDoesNotCopyRawJsonFromAnotherProvider() {

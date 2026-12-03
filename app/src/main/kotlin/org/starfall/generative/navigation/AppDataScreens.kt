@@ -52,11 +52,12 @@ internal fun rememberBackupDocuments(appDataTransfer: AppDataTransferService, vi
         exportPickerOpen = false
         if (uri == null || !wasWaiting) {
             pendingExport = null
-            archive?.delete()
+            appDataTransfer.discardExport(archive)
             return@rememberLauncherForActivityResult
         }
         if (archive == null || !archive.isFile) {
             pendingExport = null
+            appDataTransfer.discardExport(archive)
             Toast.makeText(context, R.string.export_write_failed, Toast.LENGTH_LONG).show()
             return@rememberLauncherForActivityResult
         }
@@ -74,7 +75,7 @@ internal fun rememberBackupDocuments(appDataTransfer: AppDataTransferService, vi
             } catch (_: Exception) {
                 exportPickerOpen = false
                 pendingExport = null
-                archive.delete()
+                appDataTransfer.discardExport(archive)
                 Toast.makeText(context, R.string.export_write_failed, Toast.LENGTH_LONG).show()
             }
         }

@@ -5,6 +5,8 @@ import androidx.room.Room
 import androidx.room.withTransaction
 import androidx.test.core.app.ApplicationProvider
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
 import org.junit.After
@@ -20,6 +22,7 @@ import org.starfall.generative.database.repositories.RoomOAuthRecordStorage
 import org.starfall.generative.integrations.modelapis.AiService
 import org.starfall.generative.integrations.modelapis.account.AccountTokenState
 import org.starfall.generative.integrations.modelapis.account.AccountTokenStore
+import org.starfall.generative.integrations.security.OAuthRecordStorage
 import org.starfall.generative.shared.model.api.ModelApiType
 import org.starfall.generative.shared.model.auth.AuthMethod
 import org.starfall.generative.shared.model.auth.Authorization
@@ -80,6 +83,39 @@ class ProviderDatabaseConflictTest {
         withTimeout(8_000) { repository.saveProvider(Phase4StorageFixtures.provider("healthy-after-delete")) }
         assertNotNull(repo().getProviderById("healthy-after-delete"))
         foreignKeysAreHealthy()
+    }
+
+    @Test fun restoringOAuthCredentialsWaitsForRetiredSlotCleanup() = runBlocking {
+        val provider = devin("restored-devin")
+        val removalStarted = CompletableDeferred<Unit>()
+        val releaseRemoval = CountDownLatch(1)
+        val storage = app.oauthRecordStorage
+        app.testOAuthStorage = object : OAuthRecordStorage by storage {
+            override fun remove(namespace: String, id: String) {
+                if (id == provider.id) {
+                    removalStarted.complete(Unit)
+                    check(releaseRemoval.await(8, TimeUnit.SECONDS))
+                }
+                storage.remove(namespace, id)
+            }
+        }
+        val repository = repo()
+        val store = AccountTokenStore(context, "devin")
+        val token = AccountTokenState("test-access", "test-refresh")
+        store.save(provider.id, token)
+        repository.saveProvider(provider)
+        val credentials = repository.exportAccountCredentials()
+        try {
+            repository.replaceAll(listOf(provider), emptyList())
+            withTimeout(8_000) { removalStarted.await() }
+            val restore = async(start = CoroutineStart.UNDISPATCHED) { repository.importAccountCredentials(credentials) }
+            assertFalse(restore.isCompleted)
+            releaseRemoval.countDown()
+            withTimeout(8_000) { restore.await() }
+            assertEquals(token, store.load(provider.id))
+        } finally {
+            releaseRemoval.countDown()
+        }
     }
 
     @Test fun visibilityTogglePersistsWithoutChangingProviderCredentialsOrModels() = runBlocking {

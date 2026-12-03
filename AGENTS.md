@@ -2,7 +2,14 @@
 
 Before editing the project, inspect the current workspace and read this file. Follow the project structure, dependency-layer, UI design, and icon conventions documented in [`app/architecture.md`](app/architecture.md).
 
-Preserve existing behavior and unrelated user changes. Make focused source edits rather than rewriting whole files or removing code merely to reduce line count. Do work one item at a time from easy to hard. Do not commit, push, or build unless explicitly asked. Run lint and tests together after the implementation is complete rather than repeatedly invoking Gradle for lint during the work.
+Preserve existing behavior and unrelated user changes. Make focused source edits rather than rewriting whole files or removing code merely to reduce line count. Do work one item at a time from easy to hard. Do not commit, push, or build unless explicitly asked. Do not add, modify, or remove GitHub Actions workflows without explicit user authorization. Run lint and tests together after the implementation is complete rather than repeatedly invoking Gradle for lint during the work.
+
+## Start here
+
+- Use [Maintenance entry points](app/maintenance.md) to locate the owning source, state flow and regression tests. Read only the relevant code; do not load the whole application into context.
+- Inspect callers and tests before changing a contract. Fix the cause in its owning layer; do not duplicate existing behavior, add speculative abstractions, or make a UI workaround for a data/protocol bug.
+- Run `python3 scripts/check_maintenance.py` for the offline checks. Android lint and unit tests remain separate; review all changed and new files before finishing.
+- See [Maintenance plan](MAINTENANCE_PLAN.md) for unfinished cleanup work. A new task does not authorize unrelated refactoring.
 
 ## Isolated and offline agent environments
 
@@ -45,4 +52,4 @@ Treat these as mandatory constraints. See [Architecture](app/architecture.md) fo
 ## Text input and IME behavior
 
 - **Human-readable text fields** (chat messages, prompts, instructions, titles, display names, labels, folder names, descriptions, and natural-language search queries) must auto-capitalize the first letter using sentence capitalization (`KeyboardCapitalization.Sentences`, the default in `OutlinedTextField` and `HeaderNameField`) and preserve normal IME composition.
-- **Non-prose / literal input fields** (URLs, API keys, tokens, secrets, passwords, model or resource IDs, hostnames, file paths, shell commands, HTTP header names/values, JSON/code/template literals, and numeric values) are the only text fields that should omit auto-capitalization: use `KeyboardCapitalization.None`, disable autocorrection/suggestions (`autoCorrectEnabled = false`), and disable IME text composition (for example with `KeyboardType.Password` paired with `VisualTransformation.None` when plain text should remain visible, or `KeyboardType.Number` for numeric inputs) so keyboards deliver raw literal input without IME composing transformations.
+- **Non-prose / literal input fields** (URLs, API keys, tokens, secrets, passwords, model or resource IDs, hostnames, file paths, shell commands, HTTP header names/values, JSON/code/template literals, and numeric values) use `LiteralKeyboardOptions` or `UrlKeyboardOptions` with the shared `OutlinedTextField`. Use a numeric keyboard type for numeric values. The shared field requests no capitalization, autocorrection, or suggestions for literal input. Set `privateImeInput = true` for credentials to request no personalized learning. Use text, URI, or numeric input types for the IME and keep secret masking in the visual transformation.

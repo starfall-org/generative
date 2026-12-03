@@ -3,19 +3,18 @@ package org.starfall.generative.features.providers.editor.ui
 import org.starfall.generative.shared.ui.lists.FadingLazyColumn
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import org.starfall.generative.R
+import org.starfall.generative.integrations.speech.TRANSCRIPTION_ENDPOINT
 import org.starfall.generative.shared.model.api.ModelApiType
 import org.starfall.generative.shared.ui.dialogs.Dialog
 import org.starfall.generative.shared.ui.icons.SharedIcon
 import org.starfall.generative.shared.ui.icons.Icons
+import org.starfall.generative.shared.ui.inputs.UrlKeyboardOptions
 import org.starfall.generative.shared.ui.inputs.OutlinedTextField
 
 internal fun endpointFields(type: ModelApiType): List<Pair<String, String>> = when (type) {
@@ -24,7 +23,7 @@ internal fun endpointFields(type: ModelApiType): List<Pair<String, String>> = wh
     ModelApiType.GOOGLE -> listOf("catalog" to "Model catalog", "generate" to "Generate ({model}, {method})", "operation" to "Video operation ({operation})")
     ModelApiType.OPENAI, ModelApiType.OPENAI_RESPONSES -> listOf(
         "catalog" to "Model catalog", (if (type == ModelApiType.OPENAI) "chat" to "Chat completions" else "responses" to "Responses"),
-        "speech" to "Text to speech", "imageGeneration" to "Image generation", "imageEdit" to "Image edits", "video" to "Video generation", "videoStatus" to "Video status ({id})", "videoContent" to "Video content ({id})"
+        "speech" to "Text to speech", TRANSCRIPTION_ENDPOINT to "Audio transcriptions", "imageGeneration" to "Image generation", "imageEdit" to "Image edits", "video" to "Video generation", "videoStatus" to "Video status ({id})", "videoContent" to "Video content ({id})"
     )
     else -> emptyList()
 }
@@ -48,7 +47,7 @@ internal fun ProviderEndpointsDialog(type: ModelApiType, baseUrl: String, endpoi
                         trailingIcon = { IconButton(onClick = { onChange(endpoints - key) }, enabled = value.isNotEmpty()) {
                             SharedIcon(Icons.Default.Close, stringResource(R.string.common_clear))
                         } },
-                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Password))
+                        keyboardOptions = UrlKeyboardOptions)
                 }
             }
         }
@@ -85,6 +84,7 @@ internal fun defaultEndpoint(type: ModelApiType, baseUrl: String, key: String, e
         "generate" -> "$googleRoot/models/{model}:{method}"
         "operation" -> "$googleRoot/{operation}"
         "speech" -> "$base/audio/speech"
+        TRANSCRIPTION_ENDPOINT -> "$base/audio/transcriptions"
         "imageGeneration" -> "$base/images/generations"
         "imageEdit" -> "$base/images/edits"
         "video" -> "${base.removeSuffix("/videos")}/videos"

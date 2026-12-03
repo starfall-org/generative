@@ -3,7 +3,6 @@ package org.starfall.generative.features.providers.shared.ui
 import org.starfall.generative.shared.ui.layout.fadingVerticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.rememberScrollState
@@ -25,6 +24,7 @@ import org.starfall.generative.shared.ui.dialogs.AlertDialog
 import org.starfall.generative.shared.ui.dialogs.Dialog
 import org.starfall.generative.shared.ui.icons.SharedIcon
 import org.starfall.generative.shared.ui.icons.Icons
+import org.starfall.generative.shared.ui.inputs.LiteralKeyboardOptions
 import org.starfall.generative.shared.ui.inputs.OutlinedTextField
 
 @Composable
@@ -141,11 +141,7 @@ fun ModelToolsDialog(
                                 onValueChange = { toolNames[index] = it },
                                 modifier = Modifier.weight(1f),
                                 label = { Text(stringResource(R.string.model_tool_name)) },
-                                keyboardOptions = KeyboardOptions(
-                                    capitalization = KeyboardCapitalization.None,
-                                    autoCorrectEnabled = false,
-                                    keyboardType = KeyboardType.Password
-                                ),
+                                keyboardOptions = LiteralKeyboardOptions,
                                 singleLine = true
                             )
                         } else {

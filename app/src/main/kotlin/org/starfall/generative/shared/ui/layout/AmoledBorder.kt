@@ -17,7 +17,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import kotlin.math.max
 
 /** The side of a screen-edge-anchored surface that faces the content and keeps its border. */
-internal enum class AmoledBorderEdge { Top, End }
+internal enum class AmoledBorderEdge { Top, Bottom, End }
 
 /**
  * Draws [shape]'s outline but keeps only the part facing the content: the straight [edge] plus
@@ -31,6 +31,7 @@ private fun DrawScope.drawAmoledEdgeBorder(shape: Shape, color: Color, strokePx:
     val rtl = layoutDirection == LayoutDirection.Rtl
     val depth = strokePx + when (edge) {
         AmoledBorderEdge.Top -> rounded?.let { max(it.topLeftCornerRadius.y, it.topRightCornerRadius.y) } ?: 0f
+        AmoledBorderEdge.Bottom -> rounded?.let { max(it.bottomLeftCornerRadius.y, it.bottomRightCornerRadius.y) } ?: 0f
         AmoledBorderEdge.End -> rounded?.let {
             if (rtl) max(it.topLeftCornerRadius.x, it.bottomLeftCornerRadius.x)
             else max(it.topRightCornerRadius.x, it.bottomRightCornerRadius.x)
@@ -38,6 +39,7 @@ private fun DrawScope.drawAmoledEdgeBorder(shape: Shape, color: Color, strokePx:
     }
     val visible = when (edge) {
         AmoledBorderEdge.Top -> Rect(0f, 0f, size.width, depth)
+        AmoledBorderEdge.Bottom -> Rect(0f, size.height - depth, size.width, size.height)
         AmoledBorderEdge.End -> if (rtl) Rect(0f, 0f, depth, size.height) else Rect(size.width - depth, 0f, size.width, size.height)
     }
     clipRect(visible.left, visible.top, visible.right, visible.bottom) {
@@ -47,7 +49,7 @@ private fun DrawScope.drawAmoledEdgeBorder(shape: Shape, color: Color, strokePx:
     }
 }
 
-/** Border for an already-positioned edge surface (scaffold sheet or side drawer).
+/** Border for an already-positioned edge surface (app bar, scaffold sheet or side drawer).
  * Keeps only its content-facing edge and rounded corners, not the screen-edge sides.
  */
 internal fun Modifier.amoledEdgeBorder(

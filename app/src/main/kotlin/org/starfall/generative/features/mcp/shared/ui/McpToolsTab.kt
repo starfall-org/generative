@@ -3,14 +3,11 @@ package org.starfall.generative.features.mcp.shared.ui
 import org.starfall.generative.shared.ui.lists.FadingLazyColumn
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -25,6 +22,7 @@ import org.starfall.generative.shared.ui.icons.Icons
 import org.starfall.generative.shared.subfeatures.icons.ui.EntityIcon
 import org.starfall.generative.shared.ui.LinearWavyProgressIndicator
 import org.starfall.generative.shared.ui.lists.ItemSurface
+import org.starfall.generative.shared.ui.inputs.LiteralKeyboardOptions
 import org.starfall.generative.shared.ui.inputs.OutlinedTextField
 
 @Composable
@@ -175,11 +173,7 @@ private fun McpToolParameter(
             modifier = Modifier.fillMaxWidth(),
             label = { Text(stringResource(R.string.common_default)) },
             placeholder = { Text(type) },
-            keyboardOptions = KeyboardOptions(
-                capitalization = KeyboardCapitalization.None,
-                autoCorrectEnabled = false,
-                keyboardType = KeyboardType.Password
-            ),
+            keyboardOptions = LiteralKeyboardOptions,
             singleLine = true,
             supportingText = if (required && !config.enabled && config.defaultValue.isBlank()) {
                 { Text(stringResource(R.string.mcp_required_parameter_default_needed), color = MaterialTheme.colorScheme.error) }

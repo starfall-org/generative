@@ -11,6 +11,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.job
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import android.util.Log
 import kotlinx.coroutines.CancellationException
@@ -76,35 +78,7 @@ class ModelRepository(private val db: AppDatabase, private val service: AiServic
         }
     }
 
-    private data class Catalog(val providers: List<ModelProvider>, val groups: List<ProviderGroup>)
-    private val providerOrder = compareBy<ModelProvider> { it.sortOrder }.thenBy { it.id }
-
-    /** Compact the destination order before appending, including legacy Int.MAX_VALUE ranks. */
-    private fun Catalog.appendProvider(provider: ModelProvider): Catalog {
-        val destination = buildList {
-            providers.filter { it.id != provider.id && it.groupId == provider.groupId }
-                .forEach { add(Triple(it.id, false, it.sortOrder)) }
-            if (provider.groupId == null) groups.forEach { add(Triple(it.id, true, it.sortOrder)) }
-        }.sortedWith(compareBy<Triple<String, Boolean, Int>> { it.third }.thenBy { if (it.second) 0 else 1 }.thenBy { it.first })
-        val providerRanks = destination.mapIndexedNotNull { index, item -> if (item.second) null else item.first to index }.toMap()
-        val groupRanks = destination.mapIndexedNotNull { index, item -> if (item.second) item.first to index else null }.toMap()
-        val placed = provider.copy(sortOrder = destination.size)
-        return copy(
-            providers = providers.filterNot { it.id == provider.id }.map { p ->
-                providerRanks[p.id]?.let { p.copy(sortOrder = it) } ?: p
-            }.plus(placed).sortedWith(providerOrder),
-            groups = groups.map { g -> groupRanks[g.id]?.let { g.copy(sortOrder = it) } ?: g }.sortedBy { it.sortOrder }
-        )
-    }
-
-    private fun Catalog.saveProviderDraft(provider: ModelProvider): Catalog {
-        val previous = providers.firstOrNull { it.id == provider.id }
-        return if ((previous == null && provider.sortOrder == Int.MAX_VALUE) ||
-            (previous != null && previous.groupId != provider.groupId)) appendProvider(provider)
-        else copy(providers = providers.upsert(provider) { it.id }.sortedWith(providerOrder))
-    }
-
-    private suspend fun readCatalog() = db.withTransaction { Catalog(
+    private suspend fun readCatalog() = db.withTransaction { ProviderCatalogState(
         providerDao.getAllProviders().map { entity ->
             try { mapper.metadata(entity) }
             catch (e: CancellationException) { throw e }
@@ -116,7 +90,7 @@ class ModelRepository(private val db: AppDatabase, private val service: AiServic
         groupDao.getAllGroupsOnce().map { ProviderGroup(it.id, it.name, it.sortOrder, it.icon) }
     ) }
 
-    private suspend fun persistDestinationOrder(catalog: Catalog, groupId: String?) {
+    private suspend fun persistDestinationOrder(catalog: ProviderCatalogState, groupId: String?) {
         catalog.providers.filter { it.groupId == groupId }.forEach {
             providerDao.updateGroupAndSortOrder(it.id, groupId, it.sortOrder)
         }
@@ -150,7 +124,10 @@ class ModelRepository(private val db: AppDatabase, private val service: AiServic
 
     internal fun exportAccountCredentials(): Map<String, Map<String, JsonObject>> = service.exportAccountCredentials()
 
-    internal fun importAccountCredentials(credentials: Map<String, Map<String, JsonObject>>) {
+    internal suspend fun importAccountCredentials(credentials: Map<String, Map<String, JsonObject>>) {
+        // Catalog replacement has queued cleanup for its retired providers. Finish those
+        // jobs before restoring credentials that may reuse the same account slots.
+        cleanupScope.coroutineContext.job.children.toList().joinAll()
         service.importAccountCredentials(credentials)
     }
 
@@ -211,33 +188,6 @@ class ModelRepository(private val db: AppDatabase, private val service: AiServic
             }
         }
     }
-
-    private fun Catalog.placeProvider(placement: ProviderPlacement): Catalog {
-        if (providers.none { it.id == placement.providerId } ||
-            (placement.groupId != null && groups.none { it.id == placement.groupId })) return this
-        var members = providers.map { if (it.id == placement.providerId) it.copy(groupId = placement.groupId) else it }
-        val actualRoot = providerRootOrder(members, groups)
-        val root = placement.rootOrder.filter { it in actualRoot }.distinct() + actualRoot.filter { it !in placement.rootOrder }
-        val rootRanks = root.withIndex().associate { it.value to it.index }
-        members = members.map { p ->
-            rootRanks[ProviderRootOrderItem(p.id, false)]?.let { p.copy(sortOrder = it) } ?: p
-        }
-        placement.groupOrders.forEach { (groupId, requested) ->
-            val actual = members.filter { it.groupId == groupId }.sortedWith(providerOrder).map { it.id }
-            val order = requested.filter { it in actual }.distinct() + actual.filter { it !in requested }
-            val ranks = order.withIndex().associate { it.value to it.index }
-            members = members.map { p -> if (p.groupId == groupId) p.copy(sortOrder = ranks.getValue(p.id)) else p }
-        }
-        return copy(providers = members.sortedWith(providerOrder), groups = groups.map { g ->
-            g.copy(sortOrder = rootRanks.getValue(ProviderRootOrderItem(g.id, true)))
-        }.sortedBy { it.sortOrder })
-    }
-
-    private fun providerRootOrder(providers: List<ModelProvider>, groups: List<ProviderGroup>): List<ProviderRootOrderItem> =
-        (groups.map { Triple(ProviderRootOrderItem(it.id, true), it.sortOrder, 0) } +
-            providers.filter { it.groupId == null }.map { Triple(ProviderRootOrderItem(it.id, false), it.sortOrder, 1) })
-            .sortedWith(compareBy<Triple<ProviderRootOrderItem, Int, Int>> { it.second }.thenBy { it.third }.thenBy { it.first.id })
-            .map { it.first }
 
     /** The user-facing drop is accepted in RAM now; the repository writer persists later. */
     fun queueProviderPlacement(placement: ProviderPlacement) =
@@ -546,32 +496,6 @@ class ModelRepository(private val db: AppDatabase, private val service: AiServic
         groupDao.getAllGroupsOnce().map { it.id }.forEach { deleteGroup(it) }
         importProviders(providers, groups)
     }
-
-    private fun Catalog.mergeImport(importedProviders: List<ModelProvider>, importedGroups: List<ProviderGroup>?): Catalog {
-        val mergedGroups = (groups + importedGroups.orEmpty()).associateBy { it.id }.values.toList()
-        val groupIds = mergedGroups.mapTo(hashSetOf()) { it.id }
-        val previousById = providers.associateBy { it.id }
-        val restored = importedProviders.map { provider ->
-            val previous = previousById[provider.id]
-            when {
-                // Old backups cannot restore a complete layout. Preserve the local organization
-                // for existing providers rather than overwriting it with missing/stale group IDs.
-                importedGroups == null && previous != null -> provider.copy(groupId = previous.groupId, sortOrder = previous.sortOrder)
-                provider.groupId != null && provider.groupId !in groupIds -> provider.copy(groupId = null)
-                else -> provider
-            }
-        }
-        return Catalog(
-            providers = (providers + restored).associateBy { it.id }.values.sortedWith(providerOrder),
-            groups = mergedGroups.sortedWith(compareBy<ProviderGroup> { it.sortOrder }.thenBy { it.id })
-        )
-    }
-
-    private fun Catalog.withSavedModels(providerId: String, modelIds: List<String>, modelConfigs: Map<String, org.starfall.generative.shared.model.language.ModelConfiguration>) =
-        copy(providers = providers.map { provider ->
-            if (provider.id == providerId) provider.copy(config = provider.config.copy(
-                modelIds = modelIds, modelConfigs = modelConfigs)) else provider
-        })
 
     private suspend fun persistSavedModels(providerId: String, modelIds: List<String>, modelConfigs: Map<String, org.starfall.generative.shared.model.language.ModelConfiguration>) {
         db.withTransaction {

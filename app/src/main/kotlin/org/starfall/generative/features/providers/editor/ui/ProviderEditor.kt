@@ -44,6 +44,7 @@ import org.starfall.generative.features.providers.shared.ui.ProviderApiKeysDialo
 import org.starfall.generative.features.providers.shared.ui.ProviderHeaderRow
 import org.starfall.generative.shared.model.provider.ProviderAuxiliaryChange
 import org.starfall.generative.features.providers.shared.model.ProviderApiKeysState
+import org.starfall.generative.shared.ui.layout.SettingsActionPreference
 import org.starfall.generative.shared.ui.providers.ProviderEditorLayout
 import org.starfall.generative.features.providers.shared.ui.ProviderAuthField
 import org.starfall.generative.shared.ui.providers.ProviderBaseUrlField
@@ -204,6 +205,9 @@ fun ProviderEditor(
     var endpoints by remember(initialProvider.id) { mutableStateOf(initialProvider.config.customEndpoints.let {
         if ("catalog" !in it && !initialProvider.config.customListModelsUrl.isNullOrBlank()) it + ("catalog" to initialProvider.config.customListModelsUrl.orEmpty()) else it
     }) }
+    var showProxy by rememberSaveable { mutableStateOf(false) }
+    var httpProxy by remember(initialProvider.id) { mutableStateOf(initialProvider.config.httpProxy) }
+    var socksProxy by remember(initialProvider.id) { mutableStateOf(initialProvider.config.socksProxy) }
     var showHeaders by rememberSaveable { mutableStateOf(false) }
     val headerRows = remember(initialProvider.id) {
         mutableStateListOf<ProviderHeaderRow>().apply {
@@ -245,6 +249,7 @@ fun ProviderEditor(
         modelOrder: List<String> = order,
         modelValues: Map<String, ModelConfiguration> = models
     ) = initialProvider.config.copy(customEndpoints = endpoints.filterValues { it.isNotBlank() }.mapValues { it.value.trim() }, customListModelsUrl = null, supportStream = supportStream, anthropicPromptCache = anthropicPromptCache, headers = parsedHeaders ?: initialProvider.config.headers,
+        httpProxy = httpProxy, socksProxy = socksProxy,
         multipleApiKeys = apiKeys.enabled, apiKeys = apiKeys.entries, oauthAccounts = oauthAccounts,
         codexClientVersion = if (type == ModelApiType.OPENAI_CODEX) codexClientVersion.trim().ifEmpty { null } else null,
         antigravityVersion = if (type == ModelApiType.ANTIGRAVITY) antigravityVersion.trim().ifEmpty { null } else null,
@@ -579,10 +584,11 @@ fun ProviderEditor(
                     AnthropicPromptCacheSettings(anthropicPromptCache) { anthropicPromptCache = it }
                     HorizontalDivider()
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { showHeaders = true }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.headers)) }
-                    if (endpointFields(type).isNotEmpty()) OutlinedButton(onClick = { showEndpoints = true }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.provider_custom)) }
+                SettingsActionPreference(stringResource(R.string.provider_custom_headers)) { showHeaders = true }
+                if (endpointFields(type).isNotEmpty()) {
+                    SettingsActionPreference(stringResource(R.string.provider_custom_endpoints)) { showEndpoints = true }
                 }
+                SettingsActionPreference(stringResource(R.string.provider_proxy_configuration)) { showProxy = true }
                 if (!endpointsValid && !showEndpoints) Text(stringResource(R.string.provider_endpoints_invalid), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 if (!headersValid && !showHeaders) Text(stringResource(R.string.provider_headers_invalid), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             }
@@ -596,6 +602,11 @@ fun ProviderEditor(
                 onDelete = { removeOAuthAccount(it) }, onDismiss = { showOAuthAccounts = false }
             )
             if (showEndpoints) ProviderEndpointsDialog(type, baseUrl, endpoints, { endpoints = it }, onDismiss = { showEndpoints = false })
+            if (showProxy) ProviderProxyDialog(httpProxy, socksProxy, onDismiss = { showProxy = false }) { http, socks ->
+                httpProxy = http
+                socksProxy = socks
+                showProxy = false
+            }
             if (showHeaders) ProviderHeadersDialog(headerRows, headersValid,
                 onDelete = { persistAuxiliary(ProviderAuxiliaryChange.DeleteHeader(it)) },
                 onDismiss = ::closeHeaders)

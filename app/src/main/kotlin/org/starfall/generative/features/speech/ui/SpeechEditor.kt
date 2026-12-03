@@ -36,6 +36,7 @@ import org.starfall.generative.shared.subfeatures.icons.ui.providerInitials
 import org.starfall.generative.shared.ui.screens.EditorScreenTemplate
 import org.starfall.generative.shared.ui.menus.DropdownMenuItem
 import org.starfall.generative.shared.ui.inputs.ApiKeyField
+import org.starfall.generative.shared.ui.inputs.LiteralKeyboardOptions
 import org.starfall.generative.shared.ui.inputs.OutlinedTextField
 
 /** Full-screen speech service editor. All configuration and preview actions are kept inline. */
@@ -314,7 +315,7 @@ fun SpeechEditor(
                 OutlinedTextField(
                     value = voice,
                     onValueChange = { voice = it; voiceName = "" },
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Password),
+                    keyboardOptions = LiteralKeyboardOptions,
                     trailingIcon = if (standalone) { { IconButton(onClick = { showVoices = true }, enabled = apiKey.isNotBlank()) { SharedIcon(Icons.Outlined.FormatListBulleted, stringResource(R.string.speech_choose_voice)) } } } else null,
                     supportingText = if (voiceName.isNotBlank()) { { Text(voiceName) } } else null,
                     label = {
@@ -430,7 +431,7 @@ fun SpeechEditor(
                     if (!standalone || advancedExpanded) OutlinedTextField(
                         value = extraBodyText, onValueChange = { extraBodyText = it },
                         label = { Text(stringResource(R.string.speech_additional_parameters)) },
-                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Password),
+                        keyboardOptions = LiteralKeyboardOptions,
                         isError = extraBody == null,
                         supportingText = if (extraBody == null) { { Text(stringResource(R.string.speech_json_invalid_hint)) } }
                             else if (!standalone) { { Text(stringResource(R.string.speech_provider_parameters_help)) } } else null,

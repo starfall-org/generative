@@ -2,15 +2,12 @@ package org.starfall.generative.features.providers.shared.ui
 
 import org.starfall.generative.shared.ui.menus.DropdownMenu
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.foundation.layout.Box
 import org.starfall.generative.R
@@ -22,13 +19,8 @@ import org.starfall.generative.shared.ui.providers.ProviderCredentialField
 import org.starfall.generative.shared.ui.icons.SharedIcon
 import org.starfall.generative.shared.ui.icons.Icons
 import org.starfall.generative.shared.ui.menus.DropdownMenuItem
+import org.starfall.generative.shared.ui.inputs.LiteralKeyboardOptions
 import org.starfall.generative.shared.ui.inputs.OutlinedTextField
-
-private val literalInputKeyboardOptions = KeyboardOptions(
-    capitalization = KeyboardCapitalization.None,
-    autoCorrectEnabled = false,
-    keyboardType = KeyboardType.Password
-)
 
 @Composable
 private fun AuthMethod.legacyDisplayName(): String = when (this) {
@@ -62,7 +54,7 @@ internal fun CodexClientVersionField(value: String, valid: Boolean, onChange: (S
         supportingText = if (!valid) ({ Text(stringResource(R.string.provider_codex_client_version_invalid,
             DEFAULT_CODEX_CLIENT_VERSION)) }) else null,
         isError = !valid,
-        keyboardOptions = literalInputKeyboardOptions,
+        keyboardOptions = LiteralKeyboardOptions,
         visualTransformation = VisualTransformation.None,
         singleLine = true, modifier = Modifier.fillMaxWidth()
     )
@@ -84,7 +76,7 @@ internal fun AntigravityVersionFields(
         supportingText = if (!versionValid) ({ Text(stringResource(R.string.provider_antigravity_version_invalid,
             DEFAULT_ANTIGRAVITY_VERSION)) }) else null,
         isError = !versionValid,
-        keyboardOptions = literalInputKeyboardOptions,
+        keyboardOptions = LiteralKeyboardOptions,
         visualTransformation = VisualTransformation.None,
         singleLine = true, modifier = Modifier.fillMaxWidth()
     )
@@ -94,7 +86,7 @@ internal fun AntigravityVersionFields(
         placeholder = { Text(DEFAULT_ANTIGRAVITY_CHANGELIST) },
         supportingText = if (!changelistValid) ({ Text(stringResource(R.string.provider_antigravity_changelist_invalid)) }) else null,
         isError = !changelistValid,
-        keyboardOptions = literalInputKeyboardOptions,
+        keyboardOptions = LiteralKeyboardOptions,
         visualTransformation = VisualTransformation.None,
         singleLine = true, modifier = Modifier.fillMaxWidth()
     )
@@ -105,7 +97,7 @@ internal fun AntigravityProjectIdField(value: String, onChange: (String) -> Unit
     OutlinedTextField(
         value = value, onValueChange = onChange,
         label = { Text(stringResource(R.string.provider_antigravity_project_id)) },
-        keyboardOptions = literalInputKeyboardOptions,
+        keyboardOptions = LiteralKeyboardOptions,
         visualTransformation = VisualTransformation.None,
         singleLine = true, modifier = Modifier.fillMaxWidth().testTag("antigravity-project-id")
     )
@@ -116,7 +108,7 @@ internal fun GeminiCliProjectIdField(value: String, onChange: (String) -> Unit) 
     OutlinedTextField(
         value = value, onValueChange = onChange,
         label = { Text(stringResource(R.string.provider_gemini_cli_project_id)) },
-        keyboardOptions = literalInputKeyboardOptions,
+        keyboardOptions = LiteralKeyboardOptions,
         visualTransformation = VisualTransformation.None,
         singleLine = true, modifier = Modifier.fillMaxWidth().testTag("gemini-cli-project-id")
     )

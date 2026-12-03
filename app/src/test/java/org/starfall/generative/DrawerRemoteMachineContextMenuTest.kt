@@ -5,6 +5,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -75,12 +77,17 @@ class DrawerRemoteMachineContextMenuTest {
         compose.onNodeWithTag("drawer_machine_options_machine-2").assertDoesNotExist()
         compose.onNodeWithTag("drawer_machine_picker_trigger").performClick()
         compose.onNodeWithTag("drawer_machine_picker_item_machine-2").assertIsDisplayed()
-        compose.onNodeWithTag("drawer_machine_picker_item_machine-2").performClick()
+        compose.onNodeWithTag("app-bottom-sheet").assertDoesNotExist()
+        compose.onNodeWithTag("drawer_machine_picker_item_machine-2").assertIsNotSelected().performClick()
+        compose.onNodeWithTag("drawer_machine_picker_item_machine-2").assertDoesNotExist()
         compose.runOnIdle {
             assertEquals(production.id, settings.selectedMachineId)
             assertTrue("Selection must not enable a server", settings.enabledMachines.values.none { it })
         }
 
+        compose.onNodeWithTag("drawer_machine_picker_trigger").performClick()
+        compose.onNodeWithTag("drawer_machine_picker_item_machine-2").assertIsSelected().performClick()
+        compose.onNodeWithTag("drawer_machine_picker_item_machine-2").assertDoesNotExist()
         compose.onNodeWithTag("drawer_machine_options_machine-2").performClick()
         compose.onNodeWithTag("drawer_machine_switch_machine-2").assertIsOff().performClick()
         compose.onNodeWithTag("drawer_machine_switch_machine-2").assertIsOn()
@@ -204,14 +211,18 @@ class DrawerRemoteMachineContextMenuTest {
         compose.onNodeWithText("Local").assertIsDisplayed()
         compose.onNodeWithTag("drawer_server_switch").assertDoesNotExist()
         compose.onNodeWithTag("drawer_server_picker_trigger").performClick()
+        compose.onNodeWithTag("app-bottom-sheet").assertDoesNotExist()
+        compose.onNodeWithTag("drawer_runtime_picker_local").assertIsSelected()
         val local = compose.onNodeWithTag("drawer_runtime_picker_local").fetchSemanticsNode().boundsInRoot
         val first = compose.onNodeWithTag("drawer_runtime_picker_server_server").fetchSemanticsNode().boundsInRoot
         assertTrue(local.bottom <= first.top)
         compose.onNodeWithText("opencode").assertIsDisplayed()
         compose.onNodeWithTag("drawer_runtime_picker_server_server").performClick()
+        compose.onNodeWithTag("drawer_runtime_picker_server_server").assertDoesNotExist()
         compose.onNodeWithText("Chat server").assertIsDisplayed()
         compose.onNodeWithText("Connecting to remote server…").assertIsDisplayed()
         compose.onNodeWithTag("drawer_server_picker_trigger").performClick()
+        compose.onNodeWithTag("drawer_runtime_picker_server_server").assertIsSelected()
         compose.onNodeWithTag("drawer_runtime_picker_server_other").performClick()
         compose.onNodeWithText("Other server").assertIsDisplayed()
         compose.onNodeWithTag("drawer_server_picker_trigger").performClick()
@@ -221,6 +232,23 @@ class DrawerRemoteMachineContextMenuTest {
         compose.onNodeWithTag("drawer_runtime_picker_local").performClick()
         compose.onNodeWithText("Local").assertIsDisplayed()
         compose.runOnIdle { assertEquals(listOf("server", "other", "opencode", null), selections) }
+    }
+
+    @Test fun openingAnotherHeaderSectionCollapsesTheCurrentSelection() {
+        compose.setContent {
+            GenerativeTheme(themeMode = "LIGHT", amoledMode = false, dynamicColor = false) {
+                DrawerRemoteControls(onOpenRemoteMachines = {}, onSaveMachineTools = {})
+            }
+        }
+        compose.onNodeWithTag("drawer_server_picker_trigger").performClick()
+        compose.onNodeWithTag("drawer_runtime_picker_local").assertIsDisplayed()
+        compose.onNodeWithTag("drawer_machine_picker_trigger").performClick()
+        compose.onNodeWithTag("drawer_runtime_picker_local").assertDoesNotExist()
+        compose.onNodeWithTag("drawer_instructions_header").performClick()
+        compose.onNodeWithTag("drawer_instructions_list").assertIsDisplayed()
+        compose.onNodeWithTag("drawer_server_picker_trigger").performClick()
+        compose.onNodeWithTag("drawer_instructions_list").assertDoesNotExist()
+        compose.onNodeWithTag("drawer_runtime_picker_local").assertIsDisplayed()
     }
 
     @Test fun remoteRuntimeHidesRemoteAccessAndRestoresLocalMachineSelection() {
@@ -261,7 +289,7 @@ class DrawerRemoteMachineContextMenuTest {
             GenerativeTheme(themeMode = "LIGHT", amoledMode = false, dynamicColor = false) {
                 DrawerRemoteControls(
                     onOpenRemoteMachines = {}, onSaveMachineTools = {},
-                    onOpenServerConnections = { settingsOpened = true },
+                    onOpenServerRuntime = { settingsOpened = true },
                 )
             }
         }

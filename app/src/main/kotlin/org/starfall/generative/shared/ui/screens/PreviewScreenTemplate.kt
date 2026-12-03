@@ -1,5 +1,6 @@
 package org.starfall.generative.shared.ui.screens
 
+import org.starfall.generative.shared.ui.inputs.hapticClick
 import org.starfall.generative.shared.ui.layout.fadingAppBarSurface
 import org.starfall.generative.shared.ui.layout.fadingVerticalScroll
 import androidx.activity.compose.BackHandler
@@ -57,7 +58,7 @@ fun PreviewScreenTemplate(
                 colors = edgeToEdgeTopAppBarColors(),
                 title = { Text(title) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = hapticClick(onBack)) {
                         SharedIcon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.common_back))
                     }
                 },

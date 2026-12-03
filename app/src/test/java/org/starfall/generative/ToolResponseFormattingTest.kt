@@ -44,5 +44,7 @@ class ToolResponseFormattingTest {
         assertEquals("first\nsecond\titem", displayed)
         assertEquals("text", toolResponseLanguage(displayed))
         assertEquals("text", toolResponseLanguage("""{"unquoted":value}"""))
+        assertEquals("text", toolResponseLanguage("""[{"nested":NaN}]"""))
+        assertEquals("json", toolResponseLanguage("""[null,true,false,0,-1.5e+2]"""))
     }
 }

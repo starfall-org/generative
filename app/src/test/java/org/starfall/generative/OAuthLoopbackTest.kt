@@ -60,7 +60,7 @@ class OAuthLoopbackTest {
             val port = ServerSocket(0).use { it.localPort }
             val browser = CompletableDeferred<String>()
             val adapter = adapter(port, tokenServer.url("/token").toString(), browser)
-            val pending = async(Dispatchers.IO) { adapter.authorize(provider()) }
+            val pending = async { withStartedOAuthCallbackService { adapter.authorize(provider()) } }
             val url = Uri.parse(withTimeout(5000) { browser.await() })
             val redirect = Uri.parse(url.getQueryParameter("redirect_uri"))
             assertEquals("127.0.0.1", redirect.host)
@@ -99,7 +99,7 @@ class OAuthLoopbackTest {
         val port = ServerSocket(0).use { it.localPort }
         val browser = CompletableDeferred<String>()
         val adapter = adapter(port, "https://example.com/token", browser)
-        val pending = async(Dispatchers.IO) { adapter.authorize(provider()) }
+        val pending = async { withStartedOAuthCallbackService { adapter.authorize(provider()) } }
         withTimeout(5000) { browser.await() }
         assertTrue(request(port, "/favicon.ico").startsWith("HTTP/1.1 400"))
         pending.cancel()

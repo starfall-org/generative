@@ -102,8 +102,8 @@ class ChatScreenScenarioRegressionTest {
         // The profile/logo image describes the settings action inside its IconButton.
         compose.onNodeWithContentDescription(context.getString(R.string.app_name)).performClick()
         compose.runOnIdle { assertEquals(1, drawer); assertEquals(1, created); assertEquals(1, settings) }
-        assertEquals(0.60f, chatAppBarOverlayAlpha(0f), 0.0001f)
-        assertEquals(0.30f, chatAppBarOverlayAlpha(0.5f), 0.0001f)
+        assertEquals(0.80f, chatAppBarOverlayAlpha(0f), 0.0001f)
+        assertEquals(0.40f, chatAppBarOverlayAlpha(0.5f), 0.0001f)
         assertEquals(0f, chatAppBarOverlayAlpha(1f), 0.0001f)
         assertEquals("Only tapping the settings icon invokes its callback", 1, settings)
     }

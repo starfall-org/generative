@@ -3,7 +3,6 @@ package org.starfall.generative.features.serverconnection.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -16,8 +15,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.serialization.json.Json
@@ -27,6 +24,7 @@ import org.starfall.generative.features.serverconnection.logic.OpenCodeAuthoriza
 import org.starfall.generative.features.serverconnection.logic.OpenCodeAuthorizationMethod
 import org.starfall.generative.features.serverconnection.logic.OpenCodeProviderAuthorization
 import org.starfall.generative.shared.model.auth.AuthMethod
+import org.starfall.generative.shared.ui.inputs.LiteralKeyboardOptions
 import org.starfall.generative.shared.ui.inputs.OutlinedTextField
 import org.starfall.generative.shared.ui.inputs.SelectionDropdown
 
@@ -97,7 +95,8 @@ internal class OpenCodeAuthorizationUi(private val authorization: OpenCodeProvid
             modifier = Modifier.fillMaxWidth(),
             label = { Text(stringResource(R.string.server_provider_form_answer)) },
             isError = !isReady(kind),
-            keyboardOptions = rawAuthorizationInput,
+            keyboardOptions = LiteralKeyboardOptions,
+            privateImeInput = true,
         )
     }
 
@@ -120,7 +119,8 @@ internal class OpenCodeAuthorizationUi(private val authorization: OpenCodeProvid
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text(stringResource(R.string.server_provider_auth_code)) },
                 singleLine = true,
-                keyboardOptions = rawAuthorizationInput,
+                keyboardOptions = LiteralKeyboardOptions,
+                privateImeInput = true,
             )
             Button(enabled = code.isNotBlank(), onClick = { request.result.complete(code.trim()) }) {
                 Text(stringResource(R.string.server_provider_submit_code))
@@ -128,12 +128,6 @@ internal class OpenCodeAuthorizationUi(private val authorization: OpenCodeProvid
         }
     }
 }
-
-private val rawAuthorizationInput = KeyboardOptions(
-    capitalization = KeyboardCapitalization.None,
-    autoCorrectEnabled = false,
-    keyboardType = KeyboardType.Password,
-)
 
 @Composable
 internal fun OpenCodeProviderCredentialNotices(insecure: Boolean, writesApiKey: Boolean) {

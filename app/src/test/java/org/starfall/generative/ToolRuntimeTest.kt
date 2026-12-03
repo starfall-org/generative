@@ -9,6 +9,9 @@ import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.Assert.*
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import org.starfall.generative.shared.model.*
 import org.starfall.generative.integrations.mcp.McpService
 import org.starfall.generative.shared.subfeatures.media.logic.*
@@ -19,6 +22,8 @@ import java.nio.file.Files
 import org.starfall.generative.shared.model.generation.GenerationEvent
 import org.starfall.generative.features.home.chat.logic.ChatGeneration
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [28])
 class ToolRuntimeTest {
     @Test fun audioResultsKeepPlayableExtensionsAndDataUrlsAreStored() = runBlocking {
         val root = Files.createTempDirectory("audio-files-test").toFile()
@@ -133,8 +138,15 @@ class ToolRuntimeTest {
         var saved:Conversation?=null
         val gen=ChatGeneration(this,{saved=it},{})
         val conv=Conversation("c","c",0,0,messages=listOf(StoredMessage("a",ChatRole.MODEL,listOf(MessageVersion()))))
-        gen.startEvents(conv,"a",flow {emit(GenerationEvent.Tool(ToolActivity("t","slow")));awaitCancellation()})
-        yield();gen.stopAndJoin()
+        val toolStarted = CompletableDeferred<Unit>()
+        gen.startEvents(conv, "a", flow {
+            emit(GenerationEvent.Tool(ToolActivity("t", "slow", status = "running")))
+            toolStarted.complete(Unit)
+            awaitCancellation()
+        })
+        withTimeout(5_000) { toolStarted.await() }
+        gen.stop()
+        gen.stopAndJoin()
         assertEquals("cancelled",saved!!.messages.single().activeVersion.toolActivity.single().status)
     }
 }

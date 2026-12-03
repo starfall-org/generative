@@ -30,8 +30,8 @@ class ProviderFolderExpansionTest {
     }
 
     @Test
-    fun openingDurationIsTwentyPercentLongerWhileClosingDurationIsUnchanged() {
-        assertEquals(600, FolderOpenDurationMillis)
-        assertEquals(450, FolderCloseDurationMillis)
+    fun openingAndClosingUseTheSameTransitionDuration() {
+        assertEquals(300, FolderOpenDurationMillis)
+        assertEquals(FolderOpenDurationMillis, FolderCloseDurationMillis)
     }
 }

@@ -40,7 +40,6 @@
     <string name="customization_enable">Bật</string>
     <string name="customization_backgrounds_title">Ảnh nền</string>
     <string name="provider_custom">Tùy chỉnh</string>
-    <string name="provider_custom_endpoints">Endpoint tùy chỉnh</string>
     <string name="provider_custom_endpoints_hint">Nhập URL đầy đủ. Để trống để dùng mặc định. URL tạo nội dung Gemini có thể sử dụng {model} và {method}.</string>
     <string name="provider_endpoints_invalid">Nhập URL endpoint HTTP hoặc HTTPS hợp lệ.</string>
     <string name="launcher_drag_test_title">Kiểm thử kéo thả Launcher</string>

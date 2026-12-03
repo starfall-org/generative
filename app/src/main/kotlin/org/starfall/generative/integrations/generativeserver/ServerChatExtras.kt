@@ -27,7 +27,13 @@ data class ServerAttachmentUploadLimits(val maxFiles: Int, val maxFileBytes: Lon
 data class ServerAttachmentSource(val file: File, val mimeType: String, val sizeBytes: Long)
 
 @Serializable
-internal data class ServerTool(val id: String, val name: String, val description: String = "")
+internal data class ServerTool(
+    val id: String,
+    val name: String,
+    val description: String = "",
+    val enabled: Boolean? = null,
+    val configurable: Boolean = false,
+)
 
 @Serializable
 private data class ServerToolCatalog(val version: Int, val tools: List<ServerTool>)

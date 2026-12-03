@@ -9,6 +9,7 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
+import java.io.FilterInputStream
 import java.nio.file.Files
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -19,8 +20,13 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.encodeToJsonElement
+import kotlinx.serialization.json.jsonObject
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -39,14 +45,18 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.LooperMode
 import org.starfall.generative.features.appdata.logic.AppDataTransferService
+import org.starfall.generative.features.appdata.logic.AppDataTransferService.RestoreCheckpoint
 import org.starfall.generative.features.appdata.logic.writeZipBackup
 import org.starfall.generative.features.appdata.model.AppDataBackup
 import org.starfall.generative.features.home.chat.logic.ChatViewModel
 import org.starfall.generative.features.home.chat.logic.service.ConversationTitleGenerator
 import org.starfall.generative.features.home.chat.logic.tool.ToolChatViewModel
 import org.starfall.generative.integrations.mcp.McpOAuthService
+import org.starfall.generative.integrations.files.AgentSkillsStore
 import org.starfall.generative.integrations.mcp.McpService
 import org.starfall.generative.integrations.modelapis.AiService
+import org.starfall.generative.integrations.modelapis.account.AccountTokenState
+import org.starfall.generative.integrations.modelapis.account.AccountTokenStore
 import org.starfall.generative.integrations.remote.RemoteMachineService
 import org.starfall.generative.navigation.NullableFilePathSaver
 import org.starfall.generative.shared.subfeatures.media.logic.ToolFiles
@@ -55,6 +65,7 @@ import org.starfall.generative.integrations.speech.SpeechAudioPlayer
 import org.starfall.generative.integrations.speech.SpeechSynthesisService
 import org.starfall.generative.integrations.speech.TtsHelper
 import org.starfall.generative.shared.model.ChatRole
+import org.starfall.generative.shared.model.AgentSkill
 import org.starfall.generative.shared.model.Conversation
 import org.starfall.generative.shared.model.MessageVersion
 import org.starfall.generative.shared.model.StoredMessage
@@ -62,7 +73,9 @@ import org.starfall.generative.shared.model.ToolActivity
 import org.starfall.generative.shared.model.SystemToolConfig
 import org.starfall.generative.shared.model.api.ModelApiType
 import org.starfall.generative.shared.model.auth.Authorization
+import org.starfall.generative.shared.model.auth.AuthMethod
 import org.starfall.generative.shared.model.language.ModelConfiguration
+import org.starfall.generative.shared.model.preferences.AppPreferences
 import org.starfall.generative.shared.model.provider.ModelProvider
 import org.starfall.generative.shared.model.provider.ProviderConfiguration
 import org.starfall.generative.shared.helpers.networking.ToolHttp
@@ -84,6 +97,107 @@ class FullBackupRestoreResilienceTest {
         installTestAndroidKeyStore()
     }
 
+    @Test fun legacyGroupOnlyImportPersistsTheFolder() = runBlocking {
+        withHarness { harness ->
+            val json = """{"formatVersion":1,"type":"groups","items":[{"id":"g","name":"Folder","sortOrder":1}]}"""
+            val result = harness.transfer.import(json.byteInputStream(), "groups.json") { fail("Unexpected full restore") }
+            assertEquals(1, result.itemCount)
+            assertEquals("Folder", harness.models.allGroups.first().single { it.id == "g" }.name)
+        }
+    }
+
+    @Test fun detectsZipWhenStreamingProviderReturnsOneByteAtATime() = runBlocking {
+        withHarness { harness ->
+            val backup = AppDataBackup(exportedAt = "now", conversations = listOf(sampleConversation("restored", "Restored")))
+            val input = object : FilterInputStream(zipBytesFor(backup).inputStream()) {
+                override fun available(): Int = 0
+                override fun read(bytes: ByteArray, offset: Int, count: Int): Int =
+                    super.read(bytes, offset, minOf(count, 1))
+            }
+
+            val result = input.use { harness.transfer.import(it) {} }
+
+            assertTrue(result.fullRestore)
+            assertEquals("Restored", harness.conversations.loadById("restored")?.title)
+        }
+    }
+
+    @Test fun fullBackupRoundTripsNestedAndUnicodeFileNamesInBothStorageRoots() = runBlocking {
+        withHarness(separateUploads = true) { harness ->
+            val path = "Album/Ảnh gia đình.png"
+            val media = File(harness.files.directory, path)
+            val upload = File(requireNotNull(harness.files.uploadDirectory), path)
+            listOf(media, upload).forEach { it.parentFile!!.mkdirs() }
+            media.writeText("media")
+            upload.writeText("upload")
+            val backup = harness.transfer.createZipBackup()
+            media.writeText("edited")
+            upload.delete()
+            val extra = File(harness.files.directory, "Other/extra.txt")
+            extra.parentFile!!.mkdirs()
+            extra.writeText("extra after backup")
+
+            backup.inputStream().use { harness.transfer.import(it, backup.name) {} }
+
+            assertEquals("media", media.readText())
+            assertEquals("upload", upload.readText())
+            assertFalse(extra.exists())
+        }
+    }
+
+    @Test fun restoringAnArchivedSkillReplacesItsResourceFiles() = runBlocking {
+        withHarness { harness ->
+            harness.preferences.setAgentSkills(listOf(AgentSkill("review", "review", "Review files", "Review")))
+            val skill = File(harness.context.filesDir, "${AgentSkillsStore.DIRECTORY_NAME}/review")
+            val reference = File(skill, "references/guide.md").apply {
+                parentFile!!.mkdirs()
+                writeText("Original guide")
+            }
+            val backup = harness.transfer.createZipBackup()
+            reference.writeText("Edited guide")
+            val extra = File(reference.parentFile, "extra.md").apply { writeText("Added after backup") }
+
+            backup.inputStream().use { harness.transfer.import(it) {} }
+
+            assertEquals("Original guide", reference.readText())
+            assertFalse(extra.exists())
+        }
+    }
+
+    @Test fun startupRollsBackAnInterruptedRestoreBeforeReusingTheArchive() = runBlocking {
+        withHarness { harness ->
+            harness.conversations.saveConversation(sampleConversation("original", "Saved before restore"))
+            val prepared = harness.transfer.createZipBackup(directory = harness.transfer.recoveryDirectory)
+            assertTrue(prepared.renameTo(harness.transfer.pendingRecoveryArchive))
+            harness.conversations.replaceAll(listOf(sampleConversation("partial", "Interrupted import")))
+
+            harness.transfer.recoverInterruptedRestore()
+            assertEquals("Saved before restore", harness.conversations.loadById("original")?.title)
+            assertNull(harness.conversations.loadById("partial"))
+            assertFalse(harness.transfer.hasPendingRecovery)
+
+            harness.conversations.saveConversation(sampleConversation("new", "Next launch"))
+            harness.transfer.recoverInterruptedRestore()
+            assertNotNull(harness.conversations.loadById("new"))
+        }
+    }
+
+    @Test fun legacyZipRestorePreservesFoldersThatOlderExportsDidNotCapture() = runBlocking {
+        withHarness { harness ->
+            val nested = File(harness.files.directory, "Album/photo.png")
+            nested.parentFile!!.mkdirs()
+            nested.writeText("keep")
+            val flat = File(harness.files.directory, "unbacked.png")
+            flat.writeText("remove")
+            val archive = zipBytesFor(AppDataBackup(exportedAt = "legacy"))
+
+            harness.transfer.import(archive.inputStream(), "legacy.zip") {}
+
+            assertEquals("keep", nested.readText())
+            assertFalse(flat.exists())
+        }
+    }
+
     @Test
     fun failedRestoreRollsBackAndCleansUpSafetySnapshot() = runBlocking {
         withHarness { harness ->
@@ -95,8 +209,8 @@ class FullBackupRestoreResilienceTest {
                     conversations = listOf(sampleConversation("imported", "Imported Chat"))
                 )
             )
-            harness.transfer.applyFaultForTest = { isRollback ->
-                if (!isRollback) error("Simulated disk full")
+            harness.transfer.afterRestoreCheckpointForTest = { checkpoint, isRollback ->
+                if (checkpoint == RestoreCheckpoint.CATALOGS_AND_HISTORY && !isRollback) error("Simulated disk full")
             }
 
             try {
@@ -113,6 +227,57 @@ class FullBackupRestoreResilienceTest {
     }
 
     @Test
+    fun failureAfterReplacingMediaRestoresThePreviousCredentialsSettingsAndFiles() = runBlocking {
+        withHarness { harness ->
+            val provider = ModelProvider("account", "Devin", ModelApiType.DEVIN,
+                baseUrl = ModelApiType.DEVIN.defaultBaseUrl,
+                auth = Authorization(AuthMethod.OAUTH, "user@example.test", "account:devin:v1"))
+            val tokenStore = AccountTokenStore(harness.context, "devin")
+            val originalToken = AccountTokenState("original-access", "original-refresh")
+            val importedToken = AccountTokenState("imported-access", "imported-refresh")
+            harness.models.saveProvider(provider)
+            tokenStore.save(provider.id, originalToken)
+            harness.preferences.setAutoScroll(true)
+            val media = File(harness.files.directory, "media.txt").apply { writeText("original") }
+            val importedFile = File(harness.root, "imported-media.txt").apply { writeText("imported") }
+            val backup = AppDataBackup(
+                exportedAt = "now",
+                providers = listOf(provider),
+                appPreferences = AppPreferences(autoScroll = false),
+                storedFileNames = listOf(media.name),
+                accountCredentials = mapOf(provider.type.name to mapOf(
+                    provider.id to Json.encodeToJsonElement(importedToken).jsonObject
+                )),
+            )
+            val archive = zipBytesFor(backup, toolFiles = mapOf(media.name to importedFile))
+            val checkpoints = mutableListOf<Pair<RestoreCheckpoint, Boolean>>()
+            harness.transfer.afterRestoreCheckpointForTest = { checkpoint, isRollback ->
+                checkpoints += checkpoint to isRollback
+                if (checkpoint == RestoreCheckpoint.ICONS_AND_MEDIA && !isRollback) {
+                    assertEquals("imported", media.readText())
+                    assertEquals(importedToken, tokenStore.load(provider.id))
+                    error("Failed before restoring remote machines")
+                }
+            }
+
+            try {
+                harness.transfer.import(archive.inputStream()) {}
+                fail("Expected restore to fail after replacing the media")
+            } catch (error: IllegalStateException) {
+                assertEquals("Failed before restoring remote machines", error.message)
+            }
+
+            val stages = listOf(RestoreCheckpoint.CATALOGS_AND_HISTORY,
+                RestoreCheckpoint.SETTINGS_AND_CREDENTIALS, RestoreCheckpoint.ICONS_AND_MEDIA)
+            assertEquals(stages.map { it to false } + stages.map { it to true }, checkpoints)
+            assertEquals(originalToken, tokenStore.load(provider.id))
+            assertTrue(harness.preferences.appPreferencesFlow.first().autoScroll)
+            assertEquals("original", media.readText())
+            assertFalse(harness.transfer.hasPendingRecovery)
+        }
+    }
+
+    @Test
     fun failedRollbackPreservesRecoverySnapshotInFilesDirAndSurfacesReasonAndPath() = runBlocking {
         withHarness { harness ->
             val existing = sampleConversation("before-restore", "Keep My History")
@@ -123,8 +288,10 @@ class FullBackupRestoreResilienceTest {
                     conversations = listOf(sampleConversation("imported", "Broken Import"))
                 )
             )
-            harness.transfer.applyFaultForTest = { isRollback ->
-                if (!isRollback) error("Primary restore failed") else error("Rollback also failed")
+            harness.transfer.afterRestoreCheckpointForTest = { checkpoint, isRollback ->
+                if (checkpoint == RestoreCheckpoint.CATALOGS_AND_HISTORY) {
+                    if (!isRollback) error("Primary restore failed") else error("Rollback also failed")
+                }
             }
 
             val thrown = try {
@@ -149,7 +316,7 @@ class FullBackupRestoreResilienceTest {
             assertTrue(message.contains(preserved!!.absolutePath))
             assertTrue(preserved.parentFile?.absolutePath?.startsWith(harness.context.filesDir.absolutePath) == true)
 
-            harness.transfer.applyFaultForTest = null
+            harness.transfer.afterRestoreCheckpointForTest = null
             FileInputStream(preserved).use { input ->
                 harness.transfer.import(input, preserved.name) {}
             }
@@ -184,6 +351,26 @@ class FullBackupRestoreResilienceTest {
             assertFalse(retained.exists())
             assertTrue(recovery.exists())
             recovery.delete()
+        }
+    }
+
+    @Test fun cleanupKeepsTheExportClaimedByAnOpenDocumentPicker() = runBlocking {
+        withHarness { harness ->
+            harness.transfer.prepareExport()
+            val prepared = withTimeout(5_000) { harness.transfer.preparedExport.filterNotNull().first() }
+            val claimed = requireNotNull(harness.transfer.consumePreparedExport())
+            assertEquals(prepared, claimed)
+            withTimeout(5_000) { harness.transfer.preparingExport.first { !it } }
+
+            harness.transfer.cleanupAbandonedExports()
+            assertTrue(claimed.isFile)
+
+            harness.transfer.prepareExport()
+            val replacement = withTimeout(5_000) { harness.transfer.preparedExport.filterNotNull().first() }
+            assertEquals(replacement, harness.transfer.consumePreparedExport())
+            assertFalse(claimed.exists())
+            harness.transfer.discardExport(replacement)
+            assertFalse(replacement.exists())
         }
     }
 
@@ -365,9 +552,9 @@ class FullBackupRestoreResilienceTest {
         )
     )
 
-    private fun zipBytesFor(backup: AppDataBackup): ByteArray =
+    private fun zipBytesFor(backup: AppDataBackup, toolFiles: Map<String, File> = emptyMap()): ByteArray =
         ByteArrayOutputStream().also { out ->
-            writeZipBackup(out, backup, emptyMap(), emptyMap(), emptyMap())
+            writeZipBackup(out, backup, emptyMap(), toolFiles, emptyMap())
         }.toByteArray()
 
     private class Harness(
@@ -401,12 +588,12 @@ class FullBackupRestoreResilienceTest {
         )
     }
 
-    private suspend fun withHarness(block: suspend (Harness) -> Unit) {
+    private suspend fun withHarness(separateUploads: Boolean = false, block: suspend (Harness) -> Unit) {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
         val root = Files.createTempDirectory("backup-resilience-test").toFile()
         try {
-            val files = ToolFiles(File(root, "tool_media"))
+            val files = ToolFiles(File(root, "tool_media"), File(root, "uploads").takeIf { separateUploads })
             val http = ToolHttp(files)
             val aiService = AiService(context)
             val mcpOAuth = McpOAuthService(context, http)

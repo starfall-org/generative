@@ -1,5 +1,16 @@
 package org.starfall.generative.features.home.shared.logic
 
+import org.starfall.generative.shared.subfeatures.media.logic.effectiveMediaDisabledParams
+import org.starfall.generative.shared.subfeatures.media.logic.configuredMediaOptions
+import org.starfall.generative.shared.subfeatures.media.logic.mediaInputVideoUrlArgument
+import org.starfall.generative.shared.subfeatures.media.logic.mediaInputVideoArgument
+import org.starfall.generative.shared.subfeatures.media.logic.mediaInputImagesArgument
+import org.starfall.generative.shared.subfeatures.media.logic.mediaInputImageUrlArgument
+import org.starfall.generative.shared.subfeatures.media.logic.mediaInputImageArgument
+import org.starfall.generative.shared.helpers.networking.text
+import org.starfall.generative.shared.model.media.modelIndependent
+import org.starfall.generative.shared.model.resolveMediaProfile
+import org.starfall.generative.shared.model.ToolSettings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -34,6 +45,67 @@ internal class ToolMediaGenerationService(
 ) {
     suspend fun executeMusicTool(profile: org.starfall.generative.shared.model.media.MediaRequestProfile, prompt: String): JsonObject =
         org.starfall.generative.integrations.media.MusicGenerationClient(http).generate(profile, prompt)
+
+    /** Resolve the current configured media tool at dispatch time; the caller owns the tool loop. */
+    suspend fun executeSystemMediaTool(
+        name: String,
+        args: JsonObject,
+        settings: () -> ToolSettings,
+        providers: List<ModelProvider>
+    ): JsonObject {
+        if (name == "generate_music") {
+            val cfg = settings().system[name] ?: error("Music tool is not configured")
+            check(cfg.enabled) { "Music tool disabled" }
+            val profile = cfg.activeMusicRequestProfile ?: error("Select a valid Custom music profile")
+            return executeMusicTool(profile, args.text("prompt"))
+        }
+        val cfg = settings().system[name] ?: error("System tool is not configured")
+        check(cfg.enabled) { "System tool disabled" }
+        val configuredProvider = providers.find { it.id == cfg.providerId }
+        val mediaModel = configuredProvider?.config?.modelConfigs?.get(cfg.modelId)
+        val profile = settings().resolveMediaProfile(name == "generate_video", mediaModel)
+        val independent = profile.modelIndependent
+        val mediaProvider = if (independent) null else aiService.resolveProvider(
+            configuredProvider ?: error("Select a provider for this system tool")
+        )
+        val kind = if (name == "generate_image") ModelType.IMAGE_GENERATION
+            else ModelType.VIDEO_GENERATION
+        if (!independent) {
+            val selected = requireNotNull(mediaProvider)
+            check(selected.config.modelConfigs[cfg.modelId]?.modelType == kind &&
+                selected.config.modelIds?.contains(cfg.modelId) != false
+            ) { "Select an available media model in Feature Tools" }
+        }
+        val generationMode = profile.mode
+        val builtIn = profile.id == org.starfall.generative.shared.model.media.defaultMediaProfile(name == "generate_video").id
+        val effectiveDisabled = org.starfall.generative.shared.subfeatures.media.logic.effectiveMediaDisabledParams(
+             profile, name, cfg.disabledParams
+         )
+        val effectiveOptions = if (builtIn && profile.options.isEmpty()) {
+             if (name == "generate_image") cfg.imageOptions else cfg.videoOptions
+         } else profile.options
+        return executeConfiguredTool(
+            name = name,
+            provider = mediaProvider,
+            model = if (independent) "" else cfg.modelId,
+            prompt = args.text("prompt"),
+            imageOptions = if (independent) effectiveOptions else configuredMediaOptions(
+                name, requireNotNull(mediaProvider), cfg.modelId,
+                if (name == "generate_image") effectiveOptions else cfg.imageOptions, args, effectiveDisabled
+            ),
+            inputImage = if ("input_image" in effectiveDisabled) null else mediaInputImageArgument(args),
+            inputImages = if ("input_images" in effectiveDisabled) emptyList() else mediaInputImagesArgument(args),
+            videoOptions = if (independent) effectiveOptions else configuredMediaOptions(
+                name, requireNotNull(mediaProvider), cfg.modelId,
+                if (name == "generate_video") effectiveOptions else cfg.videoOptions, args, effectiveDisabled
+            ),
+            inputImageUrl = if ("input_image_url" in effectiveDisabled) null else mediaInputImageUrlArgument(args),
+            inputVideo = if ("input_video" in effectiveDisabled) null else mediaInputVideoArgument(args),
+            inputVideoUrl = if ("input_video_url" in effectiveDisabled) null else mediaInputVideoUrlArgument(args),
+             generationMode = generationMode,
+             requestChain = if (generationMode == MediaGenerationMode.CUSTOM) profile.chain else null
+        )
+    }
 
     suspend fun executeConfiguredTool(
         name: String,

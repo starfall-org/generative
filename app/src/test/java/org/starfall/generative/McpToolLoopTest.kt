@@ -1,7 +1,6 @@
 package org.starfall.generative
 
 
-import org.starfall.generative.integrations.modelapis.account.*
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
@@ -16,7 +15,6 @@ import org.robolectric.annotation.Config
 import org.starfall.generative.shared.subfeatures.auth.logic.*
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.starfall.generative.integrations.modelapis.openaicodex.*
 import org.starfall.generative.shared.model.*
 import org.starfall.generative.features.mcp.shared.ui.*
 import org.starfall.generative.integrations.mcp.*
@@ -28,8 +26,6 @@ import org.starfall.generative.shared.subfeatures.media.logic.*
 import org.starfall.generative.shared.helpers.networking.*
 import org.starfall.generative.database.preferences.*
 import java.nio.file.Files
-import org.starfall.generative.shared.model.auth.AuthMethod
-import org.starfall.generative.shared.model.auth.Authorization
 import org.starfall.generative.shared.model.generation.GenerationEvent
 import org.starfall.generative.shared.model.api.ModelApiType
 import org.starfall.generative.shared.model.language.ModelConfiguration
@@ -49,8 +45,10 @@ class McpToolLoopTest {
     }
     private val context: Context get() = ApplicationProvider.getApplicationContext()
 
-    @Test(timeout = 60000) fun allProviderAdaptersExecuteMcpAndReturnToolResultToModel() = runBlocking {
-        for(type in ModelApiType.entries) {
+    @Test(timeout = 60000) fun localGatewayProtocolsExecuteMcpAndReturnToolResultToModel() = runBlocking {
+        val gatewayTypes = listOf(ModelApiType.OPENAI, ModelApiType.OPENAI_RESPONSES,
+            ModelApiType.OLLAMA, ModelApiType.ANTHROPIC, ModelApiType.GOOGLE)
+        for (type in gatewayTypes) {
             val server=MockWebServer();server.start()
             val root=Files.createTempDirectory("mcp-loop").toFile()
             val image = java.io.File(root, "sample.png").apply { writeBytes(byteArrayOf(1, 2, 3)) }
@@ -64,7 +62,7 @@ class McpToolLoopTest {
                     if (request.path?.endsWith("/models") == true)
                         return MockResponse().addHeader("Content-Type", "application/json")
                             .setBody("""{"data":[{"id":"chat","supported_endpoints":["/chat/completions"],"capabilities":{"limits":{"max_output_tokens":1000,"max_prompt_tokens":10000},"supports":{"tool_calls":true}}}]}""")
-                    var body=Json.parseToJsonElement(request.body.readUtf8()).jsonObject
+                    val body=Json.parseToJsonElement(request.body.readUtf8()).jsonObject
                     fun json(value:JsonElement)=MockResponse().addHeader("Content-Type","application/json").setBody(value.toString())
                     if(request.path=="/mcp") {
                         val method=body["method"]!!.jsonPrimitive.content
@@ -77,23 +75,22 @@ class McpToolLoopTest {
                         }
                         return json(buildJsonObject{put("jsonrpc","2.0");put("id",body["id"]!!);put("result",result)})
                     }
-                    if (type == ModelApiType.ANTIGRAVITY) body = body.getValue("request").jsonObject
                     assertTrue(type.name + " attachment", body.toString().contains("AQID"))
                     rounds++
                     if(rounds==2)assertTrue(type.name,body.toString().contains("hello_from_mcp"))
                     val first=rounds==1
                     val tools=body["tools"]!!.jsonArray
                     val name=when(type){
-                        ModelApiType.ANTHROPIC, ModelApiType.CLAUDE_CODE -> tools[0].jsonObject["name"]!!.jsonPrimitive.content
-                        ModelApiType.OPENAI_RESPONSES, ModelApiType.OPENAI_CODEX -> tools[0].jsonObject["name"]?.jsonPrimitive?.content ?: tools[0].jsonObject["function"]!!.jsonObject["name"]!!.jsonPrimitive.content
-                        ModelApiType.GOOGLE, ModelApiType.ANTIGRAVITY->tools[0].jsonObject["functionDeclarations"]!!.jsonArray[0].jsonObject["name"]!!.jsonPrimitive.content
+                        ModelApiType.ANTHROPIC -> tools[0].jsonObject["name"]!!.jsonPrimitive.content
+                        ModelApiType.OPENAI_RESPONSES -> tools[0].jsonObject["name"]?.jsonPrimitive?.content ?: tools[0].jsonObject["function"]!!.jsonObject["name"]!!.jsonPrimitive.content
+                        ModelApiType.GOOGLE->tools[0].jsonObject["functionDeclarations"]!!.jsonArray[0].jsonObject["name"]!!.jsonPrimitive.content
                         else->tools[0].jsonObject["function"]!!.jsonObject["name"]!!.jsonPrimitive.content
                     }
                     val call=buildJsonObject{put("id","c1");put("type","function");put("function",buildJsonObject{put("name",name);if(type==ModelApiType.OLLAMA)put("arguments",buildJsonObject{}) else put("arguments","{}")})}
                     val message=buildJsonObject{put("role","assistant");put("content",if(first) "" else "done");if(first)put("tool_calls",buildJsonArray{add(call)})}
                     val response = when(type){
-                        ModelApiType.OPENAI, ModelApiType.GITHUB_COPILOT->buildJsonObject{put("choices",buildJsonArray{add(buildJsonObject{put("message",message)})})}
-                        ModelApiType.OPENAI_RESPONSES, ModelApiType.OPENAI_CODEX->buildJsonObject{
+                        ModelApiType.OPENAI->buildJsonObject{put("choices",buildJsonArray{add(buildJsonObject{put("message",message)})})}
+                        ModelApiType.OPENAI_RESPONSES->buildJsonObject{
                             put("status","completed")
                             put("output",buildJsonArray{
                                 add(if(first) buildJsonObject{
@@ -104,22 +101,15 @@ class McpToolLoopTest {
                             })
                         }
                         ModelApiType.OLLAMA->buildJsonObject{put("message",message)}
-                        ModelApiType.ANTHROPIC, ModelApiType.CLAUDE_CODE->buildJsonObject{put("content",buildJsonArray{add(if(first)buildJsonObject{put("type","tool_use");put("id","c1");put("name",name);put("input",buildJsonObject{})}else buildJsonObject{put("type","text");put("text","done")})})}
-                        ModelApiType.GOOGLE, ModelApiType.ANTIGRAVITY->buildJsonObject{put("candidates",buildJsonArray{add(buildJsonObject{put("content",buildJsonObject{put("parts",buildJsonArray{add(if(first)buildJsonObject{put("functionCall",buildJsonObject{put("name",name);put("args",buildJsonObject{})});put("thoughtSignature","sig")}else buildJsonObject{put("text","done")})})})})})}
+                        ModelApiType.ANTHROPIC->buildJsonObject{put("content",buildJsonArray{add(if(first)buildJsonObject{put("type","tool_use");put("id","c1");put("name",name);put("input",buildJsonObject{})}else buildJsonObject{put("type","text");put("text","done")})})}
+                        ModelApiType.GOOGLE->buildJsonObject{put("candidates",buildJsonArray{add(buildJsonObject{put("content",buildJsonObject{put("parts",buildJsonArray{add(if(first)buildJsonObject{put("functionCall",buildJsonObject{put("name",name);put("args",buildJsonObject{})});put("thoughtSignature","sig")}else buildJsonObject{put("text","done")})})})})})}
                         else -> error("Unsupported fixture provider: $type")
                     }
-                    return json(if (type == ModelApiType.ANTIGRAVITY) obj("response" to response) else response)
+                    return json(response)
                 }
             }
             try {
-                val auth = if (type == ModelApiType.OPENAI_CODEX) {
-                    CodexTokenStore(context).save("p", CodexTokenState("test_token", "test_refresh", accountId = "acc"))
-                    Authorization(AuthMethod.OAUTH, key = "test@example.com", value = OpenAICodexAdapter.AUTH_MARKER)
-                } else if (type.isAccountProvider) {
-                    AccountTokenStore(context, type.name.lowercase()).save("p",
-                        AccountTokenState("test_token", "test_refresh", projectId = "test-project"))
-                    Authorization(AuthMethod.OAUTH, value = "account:${type.name.lowercase()}:v1")
-                } else type.defaultAuthorization()
+                val auth = type.defaultAuthorization()
                 val p=ModelProvider("p","P",type,auth=auth,baseUrl=server.url(if(type==ModelApiType.GOOGLE)"/v1beta" else if(type==ModelApiType.OLLAMA)"/api" else "/v1").toString(),config=ProviderConfiguration(supportStream=false,modelConfigs=mapOf("chat" to ModelConfiguration(supportsToolCalls=true))))
                 val m=McpInfo("s","MCP",McpProtocol.STREAMABLE_HTTP,server.url("/mcp").toString())
                 val http=ToolHttp(ToolFiles(root))

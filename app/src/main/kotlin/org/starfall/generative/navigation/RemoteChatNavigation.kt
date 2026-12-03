@@ -171,9 +171,12 @@ internal fun remoteQuickActions(
             ((remote.openCode && remote.openCodeDirectory != null) || remote.capabilities.attachmentUpload != null),
         serverToolsContent = if (server != null && !remote.openCode && !remote.connecting) {
             { onBack ->
-                key(server.id, server.credentialRevision, remote.capabilities.serverTools, remote.error) {
+                key(server.id, server.credentialRevision, remote.capabilities.serverTools, remote.capabilities.serverToolSettings, remote.error) {
                     ServerToolsSheetContent(
                         loadTools = { remoteWorkspace.listTools(server.id) },
+                        setToolEnabled = if (remote.capabilities.serverToolSettings) {
+                            { id, enabled -> remoteWorkspace.setToolEnabled(server.id, id, enabled) }
+                        } else null,
                         onBack = onBack,
                     )
                 }

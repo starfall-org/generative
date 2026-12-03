@@ -61,21 +61,12 @@ fun KeyValueField(
         else keySuggestions.filter { it.value.contains(keyValue, ignoreCase = true) }
     }
     val menuExpanded = keyFocused && enabled && !suggestionsDismissed && visibleSuggestions.isNotEmpty()
-    val literalKeyOptions = KeyboardOptions(
-        capitalization = KeyboardCapitalization.None,
-        autoCorrectEnabled = false,
-        keyboardType = KeyboardType.Password
-    )
     val valueOptions = when (valueType) {
         KeyValueValueType.Plain, KeyValueValueType.Multiline -> KeyboardOptions(
             capitalization = KeyboardCapitalization.Sentences,
             keyboardType = KeyboardType.Text
         )
-        KeyValueValueType.Literal, KeyValueValueType.Secret -> KeyboardOptions(
-            capitalization = KeyboardCapitalization.None,
-            autoCorrectEnabled = false,
-            keyboardType = KeyboardType.Password
-        )
+        KeyValueValueType.Literal, KeyValueValueType.Secret -> LiteralKeyboardOptions
     }
     val valueTransformation = if (valueType == KeyValueValueType.Secret) {
         PasswordVisualTransformation()
@@ -99,7 +90,7 @@ fun KeyValueField(
                 placeholder = keyPlaceholder,
                 supportingText = keySupportingText,
                 isError = keyError,
-                keyboardOptions = literalKeyOptions,
+                keyboardOptions = LiteralKeyboardOptions,
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
                     .then(testTag?.let { Modifier.testTag("$it-key") } ?: Modifier)
@@ -139,6 +130,7 @@ fun KeyValueField(
             isError = valueError,
             visualTransformation = valueTransformation,
             keyboardOptions = valueOptions,
+            privateImeInput = valueType == KeyValueValueType.Secret,
             singleLine = valueType != KeyValueValueType.Multiline,
             maxLines = if (valueType == KeyValueValueType.Multiline) 6 else 1,
             modifier = Modifier.weight(1f).then(testTag?.let { Modifier.testTag("$it-value") } ?: Modifier)

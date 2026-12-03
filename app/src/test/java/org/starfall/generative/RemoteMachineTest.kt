@@ -225,7 +225,7 @@ class RemoteMachineTest {
             type = RemoteMachineType.GCLOUD_SHELL,
             aiTools = mapOf(REMOTE_TOOL_START_MACHINE to false)
         )
-        val settings = ToolSettings(enabledMachines = mapOf(machine.id to true))
+        val settings = ToolSettings(selectedMachineId = machine.id, enabledMachines = mapOf(machine.id to true))
 
         assertTrue(remoteMachineToolEnabled(settings, machine, REMOTE_TOOL_EXECUTE))
         assertTrue(!remoteMachineToolEnabled(settings, machine, REMOTE_TOOL_START_MACHINE))

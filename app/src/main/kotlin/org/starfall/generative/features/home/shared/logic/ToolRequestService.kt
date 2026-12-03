@@ -25,6 +25,7 @@ import org.starfall.generative.shared.helpers.networking.geminiFunctionParameter
 import org.starfall.generative.shared.helpers.networking.modelResponse
 import org.starfall.generative.shared.helpers.networking.obj
 import org.starfall.generative.shared.helpers.networking.providerBase
+import org.starfall.generative.shared.helpers.networking.proxyRoute
 import org.starfall.generative.shared.helpers.networking.providerTurn
 import org.starfall.generative.shared.helpers.networking.providerTokenUsage
 import org.starfall.generative.shared.helpers.networking.requireArray
@@ -32,6 +33,7 @@ import org.starfall.generative.shared.helpers.networking.requireObject
 import org.starfall.generative.shared.helpers.networking.str
 import org.starfall.generative.shared.helpers.networking.text
 import org.starfall.generative.shared.helpers.networking.toolArguments
+import org.starfall.generative.shared.helpers.networking.withProviderProxy
 import org.starfall.generative.shared.helpers.networking.ToolJsonStore
 import org.starfall.generative.shared.helpers.networking.elementList
 
@@ -142,7 +144,9 @@ internal class ToolRequestService(
                 aiService.accountRequestUrl(p, provider, effectiveUrl) to
                     aiService.normalizeAccountToolRequest(p, provider, requestBody, prompt)
             }
-            val response = http.modelResponse(requestUrl, normalizedBody, requestProvider, upstreamStream,
+            val proxy = if (p.type.isOpenAi) requestProvider.config.proxyRoute() else null
+            val transport = proxy?.let { ToolHttp(http.files, http.client.withProviderProxy(it)) } ?: http
+            val response = transport.modelResponse(requestUrl, normalizedBody, requestProvider, upstreamStream,
                 { chunk -> if (stream) text(chunk) }, { chunk -> if (stream) reasoning(chunk) },
                 { aiService.unwrapAccountResponse(p, it) }, store)
             val restored = aiService.restoreAccountToolResponse(p, provider, requestBody, response)

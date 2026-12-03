@@ -3,14 +3,6 @@ package org.starfall.generative.features.storage.ui
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
-import androidx.compose.material3.Button
-import androidx.compose.material3.Text
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
@@ -37,6 +29,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.starfall.generative.R
+import org.starfall.generative.features.home.drawer.ui.DrawerQuickShortcuts
 import org.starfall.generative.features.storage.logic.listMediaStorageFiles
 import org.starfall.generative.shared.subfeatures.media.logic.ToolFiles
 import org.starfall.generative.shared.ui.theme.GenerativeTheme
@@ -80,17 +73,13 @@ class MediaStorageSurfacesDeviceTest {
         waitForTile(primary)
     }
 
-    private fun openSheet() {
+    private fun openDrawerMedia() {
         val initializedStore = store
         assertTrue(listMediaStorageFiles(initializedStore).any { it == audio.canonicalFile })
         compose.setContent { GenerativeTheme(darkTheme = false, amoledMode = false) {
-            var visible by remember { mutableStateOf(false) }
-            Button(onClick = { visible = true }, modifier = Modifier.testTag("open-media-sheet")) {
-                Text("Open media sheet")
-            }
-            if (visible) MediaStorageSheet(initializedStore, onDismiss = { visible = false })
+            DrawerQuickShortcuts(mediaContent = { MediaStorageGrid(initializedStore) })
         } }
-        compose.onNodeWithTag("open-media-sheet").performClick()
+        compose.onNodeWithTag("drawer_media_card").performClick()
         compose.waitUntil(15_000) {
             compose.onAllNodesWithTag("media-storage-file_audio.mp3").fetchSemanticsNodes().isNotEmpty()
         }
@@ -161,8 +150,8 @@ class MediaStorageSurfacesDeviceTest {
         screenTile(primary).assertExists()
     }
 
-    @Test fun sheetFlattensNestedMediaButDoesNotRenderFolderNamesOrTextFiles() {
-        openSheet()
+    @Test fun drawerFlattensNestedMediaButDoesNotRenderFolderNamesOrTextFiles() {
+        openDrawerMedia()
         compose.onAllNodesWithTag("media-storage-file_image.png").assertCountEquals(2)
         compose.onNodeWithTag("media-storage-file_audio.mp3").assertExists()
         compose.onNodeWithTag("media-storage-file_clip.mp4").assertExists()
@@ -171,7 +160,7 @@ class MediaStorageSurfacesDeviceTest {
         compose.onNodeWithText("2026").assertDoesNotExist()
         compose.onNodeWithText(nested.parentFile!!.absolutePath).assertDoesNotExist()
         assertTrue(nested.exists())
-        // Also verify normal open/close through the shared viewer on the same mounted sheet.
+        // Also verify normal open/close through the shared viewer on the same expanded drawer.
         compose.onNodeWithTag("media-storage-file_audio.mp3").performClick()
         compose.onNodeWithContentDescription(context.getString(R.string.media_close_viewer)).assertIsDisplayed()
         compose.onNodeWithContentDescription(context.getString(R.string.media_close_viewer)).performClick()
@@ -192,11 +181,11 @@ class MediaStorageSurfacesDeviceTest {
         assertFalse(nested.exists())
     }
 
-    @Test fun deletingNestedMediaFromSheetPreservesSameNamedRootMedia() {
+    @Test fun deletingNestedMediaFromDrawerPreservesSameNamedRootMedia() {
         val rootAudio = File(root, "audio.mp3").apply { writeText("root audio") }
         rootAudio.setLastModified(System.currentTimeMillis() - 60_000L)
         audio.setLastModified(System.currentTimeMillis() + 60_000L)
-        openSheet()
+        openDrawerMedia()
         compose.onAllNodesWithTag("media-storage-file_audio.mp3").assertCountEquals(2)
         // Sorted newest first: choose the nested file, not the same-named root file.
         compose.onAllNodesWithTag("media-storage-file_audio.mp3")[0].performClick()

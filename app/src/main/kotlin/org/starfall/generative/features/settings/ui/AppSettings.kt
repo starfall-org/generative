@@ -1,14 +1,17 @@
 package org.starfall.generative.features.settings.ui
 
+import org.starfall.generative.shared.ui.layout.SettingsActionPreference
+import org.starfall.generative.shared.ui.inputs.hapticChange
 import org.starfall.generative.shared.ui.lists.FadingLazyColumn
 import org.starfall.generative.shared.ui.layout.scrollableScaffoldPadding
-import org.starfall.generative.shared.ui.layout.AppSwipeTabs
+import org.starfall.generative.shared.ui.layout.AppBarTabRow
+import org.starfall.generative.shared.ui.layout.AppSwipePager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.pager.HorizontalPager
+import org.starfall.generative.shared.ui.screens.EditorScreenTemplate
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.rememberScrollState
@@ -66,7 +69,7 @@ fun PreferenceToggle(title: String, subtitle: String?, checked: Boolean, onCheck
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange)
+            .toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = hapticChange(onCheckedChange))
             .padding(horizontal = 4.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp)
@@ -88,6 +91,7 @@ fun AppearanceSettingsView(
     onThemeChange: (String) -> Unit,
     onAmoledChange: (Boolean) -> Unit,
     onHideStatusBarChange: (Boolean) -> Unit = {},
+    onHideNavigationBarChange: (Boolean) -> Unit = {},
     onWordWrapModeChange: (WordWrapMode) -> Unit = {},
     onWordWrapColumnChange: (Int) -> Unit = {},
     onCodePreviewEnabledChange: (Boolean) -> Unit = {},
@@ -130,9 +134,11 @@ fun AppearanceSettingsView(
             }
         }
         item {
-            SettingsSection(stringResource(R.string.settings_status_bar)) {
+            SettingsSection(stringResource(R.string.settings_system_bars)) {
                 PreferenceToggle(stringResource(R.string.settings_hide_status_bar), null,
                     appPreferences.hideStatusBar, onHideStatusBarChange)
+                PreferenceToggle(stringResource(R.string.settings_hide_navigation_bar), null,
+                    appPreferences.hideNavigationBar, onHideNavigationBarChange)
             }
         }
     }
@@ -158,6 +164,8 @@ fun PreferencesSettingsView(
     onAutoSummaryEnabledChange: (Boolean) -> Unit = {},
     onSummarySuggestionEnabledChange: (Boolean) -> Unit = {},
     onAutoSummaryPercentChange: (Int) -> Unit = {},
+    onVoiceModeEnabledChange: (Boolean) -> Unit = {},
+    onVoiceDelayChange: (Float) -> Unit = {},
     onOpenDeveloperOptions: () -> Unit = {},
     contentPadding: PaddingValues = PaddingValues(bottom = 24.dp)
 ) {
@@ -284,6 +292,9 @@ fun PreferencesSettingsView(
             }
         }
         item {
+            VoiceChatPreferences(appPreferences, onVoiceModeEnabledChange, onVoiceDelayChange)
+        }
+        item {
             SettingsSection(stringResource(R.string.settings_content)) {
                 SettingsChoicePreference(
                     title = stringResource(R.string.settings_latex_equation_rendering),
@@ -310,6 +321,7 @@ fun AppSettings(
     onThemeChange: (String) -> Unit,
     onAmoledChange: (Boolean) -> Unit,
     onHideStatusBarChange: (Boolean) -> Unit,
+    onHideNavigationBarChange: (Boolean) -> Unit,
     onWordWrapModeChange: (WordWrapMode) -> Unit,
     onWordWrapColumnChange: (Int) -> Unit,
     onCodePreviewEnabledChange: (Boolean) -> Unit,
@@ -336,31 +348,35 @@ fun AppSettings(
     onAutoSummaryEnabledChange: (Boolean) -> Unit = {},
     onSummarySuggestionEnabledChange: (Boolean) -> Unit = {},
     onAutoSummaryPercentChange: (Int) -> Unit = {},
+    onVoiceModeEnabledChange: (Boolean) -> Unit = {},
+    onVoiceDelayChange: (Float) -> Unit = {},
     onOpenDeveloperOptions: () -> Unit = {},
-    scaffoldPadding: PaddingValues = PaddingValues()
+    onBack: () -> Unit
 ) {
     val pager = rememberPagerState(pageCount = { 2 })
-    // Tabs stay below the toolbar. The pages themselves scroll under the navigation bar.
-    val pagePadding = scrollableScaffoldPadding(
-        PaddingValues(
-            start = scaffoldPadding.calculateStartPadding(LocalLayoutDirection.current),
-            end = scaffoldPadding.calculateEndPadding(LocalLayoutDirection.current),
-            bottom = scaffoldPadding.calculateBottomPadding()
-        ), horizontal = 16.dp, top = 8.dp, bottom = 24.dp
-    )
-    Column(Modifier.fillMaxSize().padding(top = scaffoldPadding.calculateTopPadding() + 8.dp)) {
-        AppSwipeTabs(
-            tabs = listOf(
-                stringResource(R.string.settings_tab_preferences),
-                stringResource(R.string.settings_tab_appearance)
-            ),
+    EditorScreenTemplate(
+        title = stringResource(R.string.settings_general_settings),
+        onBack = onBack,
+        appBarContent = {
+            AppBarTabRow(
+                tabs = listOf(
+                    stringResource(R.string.settings_tab_preferences),
+                    stringResource(R.string.settings_tab_appearance)
+                ),
+                pagerState = pager
+            )
+        }
+    ) { scaffoldPadding ->
+        val pagePadding = scrollableScaffoldPadding(
+            PaddingValues(
+                start = scaffoldPadding.calculateStartPadding(LocalLayoutDirection.current),
+                end = scaffoldPadding.calculateEndPadding(LocalLayoutDirection.current),
+                bottom = scaffoldPadding.calculateBottomPadding()
+            ), horizontal = 16.dp, top = 8.dp, bottom = 24.dp
+        )
+        AppSwipePager(
             pagerState = pager,
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            tabRowModifier = Modifier.padding(
-                start = scaffoldPadding.calculateStartPadding(LocalLayoutDirection.current) + 16.dp,
-                end = scaffoldPadding.calculateEndPadding(LocalLayoutDirection.current) + 16.dp
-            ),
-            spacing = 12.dp
+            modifier = Modifier.fillMaxSize().padding(top = scaffoldPadding.calculateTopPadding())
         ) { page ->
             when (page) {
                 0 -> PreferencesSettingsView(
@@ -383,6 +399,8 @@ fun AppSettings(
                     onAutoSummaryEnabledChange = onAutoSummaryEnabledChange,
                     onSummarySuggestionEnabledChange = onSummarySuggestionEnabledChange,
                     onAutoSummaryPercentChange = onAutoSummaryPercentChange,
+                    onVoiceModeEnabledChange = onVoiceModeEnabledChange,
+                    onVoiceDelayChange = onVoiceDelayChange,
                     onOpenDeveloperOptions = onOpenDeveloperOptions
                 )
                 else -> AppearanceSettingsView(
@@ -391,6 +409,7 @@ fun AppSettings(
                     onThemeChange = onThemeChange,
                     onAmoledChange = onAmoledChange,
                     onHideStatusBarChange = onHideStatusBarChange,
+                    onHideNavigationBarChange = onHideNavigationBarChange,
                     onWordWrapModeChange = onWordWrapModeChange,
                     onWordWrapColumnChange = onWordWrapColumnChange,
                     onCodePreviewEnabledChange = onCodePreviewEnabledChange,

@@ -15,6 +15,8 @@ import org.starfall.generative.integrations.security.SecretCipher
 import org.starfall.generative.integrations.opencode.OpenCodeAuthentication
 import org.starfall.generative.integrations.opencode.OpenCodeCredentials
 import org.starfall.generative.integrations.generativeserver.PairedIdentity
+import org.starfall.generative.integrations.generativeserver.GenerativeServerTransport
+import org.starfall.generative.integrations.generativeserver.validateGenerativeServerTcpEndpoint
 import org.starfall.generative.integrations.generativeserver.validateGenerativeServerHttpConnection
 import org.starfall.generative.shared.state.ImmediateState
 import org.starfall.generative.shared.state.upsert
@@ -23,7 +25,9 @@ import org.starfall.generative.shared.state.upsert
 data class ServerConnectionProfile(val id: String, val name: String, val endpoint: String, val pin: String,
     val clientId: String, val serverId: String, val selected: Boolean,
     val transport: String = "http", val sshMachineId: String = "", val allowLocalProviders: Boolean = false,
-    val credentialRevision: Long = 0) {
+    val credentialRevision: Long = 0, val allowLocalMcpConnectors: Boolean = false,
+    val dataTransport: GenerativeServerTransport? = GenerativeServerTransport.fromStorage(transport, ""),
+    val tcpEndpoint: String = "") {
     val isPaired: Boolean get() = transport != "ssh" || serverId.isNotEmpty()
 }
 
@@ -36,7 +40,8 @@ class ServerConnectionRepository(db: AppDatabase) {
 
         fun profile() = with(row) {
             ServerConnectionProfile(id, name, endpoint, pin, clientId, serverId, selected, transport,
-                sshMachineId, allowLocalProviders, credentialRevision)
+                sshMachineId, allowLocalProviders, credentialRevision, allowLocalMcpConnectors,
+                GenerativeServerTransport.fromStorage(transport, dataTransport), tcpEndpoint)
         }
     }
 
@@ -50,7 +55,9 @@ class ServerConnectionRepository(db: AppDatabase) {
     suspend fun profile(id: String): ServerConnectionProfile? = state.flow.first().find { it.id == id }?.profile()
 
     suspend fun save(id: String, name: String, endpoint: String, pin: String, identity: PairedIdentity,
-        transport: String = "http", sshMachineId: String = "", allowLocalProviders: Boolean = false) {
+        transport: String = "http", sshMachineId: String = "", allowLocalProviders: Boolean = false,
+        allowLocalMcpConnectors: Boolean = false, dataTransport: GenerativeServerTransport? = null,
+        tcpEndpoint: String = "") {
         require(id.isNotBlank() && name.isNotBlank())
         // Only HTTP uses a separate SPKI pin; SSH trust is owned by Remote Machines.
         when (transport) {
@@ -58,16 +65,21 @@ class ServerConnectionRepository(db: AppDatabase) {
             "ssh" -> { require(sshMachineId.isNotBlank() && pin.isEmpty()) }
             else -> throw IllegalArgumentException("Unsupported server transport")
         }
+        validateDataTransport(transport, dataTransport, tcpEndpoint)
         saveCredentials(ServerConnectionEntity(id, name.trim(), endpoint, pin, identity.clientId, identity.serverId,
-            SecretCipher.encrypt(identity.secret), false, transport, sshMachineId, allowLocalProviders))
+            SecretCipher.encrypt(identity.secret), false, transport, sshMachineId, allowLocalProviders, allowLocalMcpConnectors,
+            dataTransport?.id.orEmpty(), tcpEndpoint))
     }
 
     /** Save the SSH configuration before its first identity is available. */
     internal suspend fun saveUnpairedSsh(id: String, name: String, endpoint: String, machineId: String,
-        allowLocalProviders: Boolean) {
+        allowLocalProviders: Boolean, allowLocalMcpConnectors: Boolean = false,
+        dataTransport: GenerativeServerTransport = GenerativeServerTransport.STDIO, tcpEndpoint: String = "") {
         require(id.isNotBlank() && name.isNotBlank() && machineId.isNotBlank())
+        require(dataTransport.pairingProtocol == "ssh")
+        if (tcpEndpoint.isNotEmpty()) validateGenerativeServerTcpEndpoint(tcpEndpoint)
         val row = ServerConnectionEntity(id, name.trim(), endpoint, "", "", "", "", false, "ssh", machineId,
-            allowLocalProviders)
+            allowLocalProviders, allowLocalMcpConnectors, dataTransport.id, tcpEndpoint)
         update({ records ->
             require(records.none { it.id == id && it.profile().isPaired })
             records.upsert(ConnectionRecord(row), ConnectionRecord::id)
@@ -75,8 +87,10 @@ class ServerConnectionRepository(db: AppDatabase) {
     }
 
     internal suspend fun completeSshSetup(expected: ServerConnectionProfile, endpoint: String, machineId: String,
-        identity: PairedIdentity) {
+        identity: PairedIdentity, dataTransport: GenerativeServerTransport = GenerativeServerTransport.STDIO,
+        tcpEndpoint: String = "") {
         require(identity.serverId.isNotBlank())
+        validateDataTransport("ssh", dataTransport, tcpEndpoint)
         require(!expected.isPaired || identity.serverId == expected.serverId) {
             "Different Generative Server; create a new connection"
         }
@@ -85,7 +99,8 @@ class ServerConnectionRepository(db: AppDatabase) {
             val previous = requireNotNull(records.find { it.id == expected.id })
             require(previous.credentialRevision == expected.credentialRevision)
             val row = previous.row.copy(endpoint = endpoint, pin = "", clientId = identity.clientId,
-                serverId = identity.serverId, encryptedSecret = encryptedSecret, transport = "ssh", sshMachineId = machineId)
+                serverId = identity.serverId, encryptedSecret = encryptedSecret, transport = "ssh", sshMachineId = machineId,
+                dataTransport = dataTransport.id, tcpEndpoint = tcpEndpoint)
             records.upsert(ConnectionRecord(row, ++credentialRevision), ConnectionRecord::id)
         }) { records -> dao.put(records.first { it.id == expected.id }.row) }
     }
@@ -114,14 +129,27 @@ class ServerConnectionRepository(db: AppDatabase) {
     suspend fun openCodeCredentials(id: String): OpenCodeCredentials =
         requireNotNull(openCodeConnection(id)) { "OpenCode connection not found" }.credentials
 
-    suspend fun rename(id: String, name: String, allowLocalProviders: Boolean? = null) {
+    suspend fun rename(id: String, name: String, allowLocalProviders: Boolean? = null,
+        allowLocalMcpConnectors: Boolean? = null, dataTransport: GenerativeServerTransport? = null,
+        tcpEndpoint: String? = null) {
         require(name.isNotBlank())
         update({ records ->
             val previous = requireNotNull(records.find { it.id == id })
             val row = previous.row
+            val oldTransport = previous.profile().dataTransport
+            val updatedTransport = dataTransport ?: oldTransport
+            val updatedEndpoint = tcpEndpoint ?: row.tcpEndpoint
+            validateDataTransport(row.transport, updatedTransport, updatedEndpoint)
             val updated = row.copy(name = name.trim(), allowLocalProviders =
-                row.transport != "opencode" && (allowLocalProviders ?: row.allowLocalProviders))
-            records.upsert(previous.copy(row = updated), ConnectionRecord::id)
+                row.transport != "opencode" && (allowLocalProviders ?: row.allowLocalProviders),
+                allowLocalMcpConnectors = row.transport != "opencode" &&
+                    (allowLocalMcpConnectors ?: row.allowLocalMcpConnectors),
+                dataTransport = dataTransport?.id ?: row.dataTransport, tcpEndpoint = updatedEndpoint)
+            val revision = if (updatedTransport != oldTransport ||
+                (updatedTransport == GenerativeServerTransport.TCP && updatedEndpoint != row.tcpEndpoint)) {
+                ++credentialRevision
+            } else previous.credentialRevision
+            records.upsert(ConnectionRecord(updated, revision), ConnectionRecord::id)
         }) { records -> dao.put(records.first { it.id == id }.row) }
     }
 
@@ -142,6 +170,11 @@ class ServerConnectionRepository(db: AppDatabase) {
         val row = record.row
         return StoredServerConnection(record.profile(),
             PairedIdentity(row.clientId, SecretCipher.decryptStrict(row.encryptedSecret), row.serverId))
+    }
+
+    private fun validateDataTransport(pairing: String, transport: GenerativeServerTransport?, tcpEndpoint: String) {
+        require(transport == null || transport.pairingProtocol == pairing)
+        if (transport == GenerativeServerTransport.TCP) validateGenerativeServerTcpEndpoint(tcpEndpoint)
     }
 
     private suspend fun update(

@@ -1,10 +1,13 @@
 package org.starfall.generative
 
+import android.Manifest
+import android.app.Application
 import android.app.NotificationManager
 import android.content.Context
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.*
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -13,8 +16,13 @@ import org.robolectric.annotation.Config
 import org.starfall.generative.integrations.speech.SpeechPlaybackNotification
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [28])
+@Config(sdk = [33])
 class SpeechPlaybackNotificationTest {
+    @Before fun grantNotificationsPermission() {
+        shadowOf(ApplicationProvider.getApplicationContext<Application>())
+            .grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+    }
+
     @Test fun playbackNotificationHasStopActionAndIsRemovedWhenStopped() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val manager = context.getSystemService(NotificationManager::class.java)
@@ -25,7 +33,7 @@ class SpeechPlaybackNotificationTest {
             val posted = manager.activeNotifications.single { it.id == SpeechPlaybackNotification.NOTIFICATION_ID }.notification
             assertEquals("Reading aloud", posted.extras.getCharSequence("android.title").toString())
             assertEquals("ElevenLabs", posted.extras.getCharSequence("android.text").toString())
-            assertEquals("Stop", posted.actions.single().title.toString())
+            assertEquals(context.getString(R.string.speech_stop), posted.actions.single().title.toString())
             posted.actions.single().actionIntent.send()
             shadowOf(Looper.getMainLooper()).idle()
             assertTrue(stopped)

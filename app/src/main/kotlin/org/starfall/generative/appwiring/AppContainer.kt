@@ -49,6 +49,7 @@ import org.starfall.generative.database.repositories.McpRepository
 import org.starfall.generative.database.repositories.ModelRepository
 import org.starfall.generative.database.repositories.ProfileRepository
 import org.starfall.generative.database.repositories.SpeechRepository
+import org.starfall.generative.database.repositories.VoiceRepository
 import org.starfall.generative.database.room.AppDatabase
 import org.starfall.generative.database.preferences.AppPreferencesRepository
 import org.starfall.generative.database.preferences.ToolSettingsStore
@@ -142,15 +143,22 @@ class AppContainer(context: Context) {
     }
 
     private val speech = SpeechRepository(database)
+    val voice = VoiceRepository(database)
+    val voiceRecognition = org.starfall.generative.integrations.speech.VoiceRecognition(appContext, providers::resolveProvider)
     val preferences = AppPreferencesRepository(appContext)
     private val toolSettings = ToolSettingsStore(appContext)
     val notificationPermissionStore = NotificationPermissionStore(appContext)
 
     val appDataTransfer = AppDataTransferService(
         appContext, providers, mcp, speech, profiles, conversations, preferences, toolSettings,
-        icons, toolFiles, remoteMachineService, httpTools
+        icons, toolFiles, remoteMachineService, httpTools, voice
     )
-    val defaultDataInitializer = DefaultDataInitializer(providers, mcp, speech, preferences, icons)
+    private val defaultDataInitializer = DefaultDataInitializer(providers, mcp, speech, preferences, icons)
+
+    suspend fun initializeLocalData() {
+        conversations.recoverPendingSaves()
+        defaultDataInitializer.initialize()
+    }
 
     init {
         PersistentMarkdownAstCache.get(appContext)
@@ -160,7 +168,6 @@ class AppContainer(context: Context) {
                 RemoteTerminalSessions.syncRuntimeOwners(owners)
             }
         }
-        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { conversations.recoverPendingSaves() }
         // Keep the debug log's on/off state and scopes in step with App settings, from process start.
         CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
             preferences.appPreferencesFlow.collect { DebugLog.configure(it.debugMode, it.debugLogCategories, it.debugLogLevel) }

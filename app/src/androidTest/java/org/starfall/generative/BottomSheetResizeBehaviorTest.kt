@@ -12,7 +12,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -45,7 +44,7 @@ class BottomSheetResizeBehaviorTest {
         compose.onNodeWithText("Last item").assertIsDisplayed()
     }
 
-    @Test fun lazyItemsOpenAtContentHeightWithoutAnExtraExpandedStop() {
+    @Test fun lazyItemsUseMeasuredPeekAndCanExpandToMaximum() {
         compose.setContent {
             fullHeight = with(LocalDensity.current) { LocalConfiguration.current.screenHeightDp.dp.toPx() }
             MaterialTheme {
@@ -65,7 +64,7 @@ class BottomSheetResizeBehaviorTest {
         compose.onNodeWithTag("bottom-sheet-drag-handle").performTouchInput { swipeUp() }
         compose.waitForIdle()
         val expandedTop = compose.onNodeWithTag("bottom-sheet-window").fetchSemanticsNode().boundsInRoot.top
-        assertEquals("Dragging up keeps the content-sized height", defaultTop, expandedTop, 2f)
+        assertTrue("Maximum must still be reachable", expandedTop < defaultTop)
     }
 
     @Test fun linkedSheetBackNavigatesWithinDialogBeforeRootDismissal() {
@@ -98,7 +97,8 @@ class BottomSheetResizeBehaviorTest {
                 }
             }
         }
-        compose.onNode(isDialog()).performTouchInput { click(Offset(10f, 10f)) }
+        compose.onNodeWithTag("bottom-sheet-scrim").performClick()
+        compose.waitForIdle()
         compose.runOnIdle { assertTrue(dismissed) }
     }
 

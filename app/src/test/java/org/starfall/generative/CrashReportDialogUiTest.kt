@@ -16,7 +16,9 @@ import org.starfall.generative.shared.subfeatures.crashreports.logic.CrashReport
 import org.starfall.generative.shared.subfeatures.crashreports.ui.CrashReportDialog
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [28], qualifiers = "w360dp-h640dp-xhdpi", application = LibraryTestApplication::class)
+// Robolectric can repeatedly lay out wrap-content Compose dialogs above 320 dp.
+// https://github.com/robolectric/robolectric/issues/8460
+@Config(sdk = [28], qualifiers = "w320dp-h640dp-xhdpi", application = LibraryTestApplication::class)
 class CrashReportDialogUiTest {
     @get:Rule val compose = createComposeRule()
 

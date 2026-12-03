@@ -39,15 +39,17 @@ class UiCopyConcisenessTest {
             R.string.quick_action_skills_description,
             R.string.quick_action_instructions_description,
             R.string.quick_action_feature_tools_description,
-            R.string.quick_action_mcp_connectors_description
+            R.string.quick_action_mcp_connectors_description,
+            R.string.quick_action_image_description,
+            R.string.quick_action_video_description
         )) compose.onNodeWithText(context.getString(key)).assertDoesNotExist()
 
         for (key in listOf(
             R.string.common_skills,
             R.string.common_feature_tools,
             R.string.common_mcp_connectors,
-            R.string.quick_action_image_description,
-            R.string.quick_action_video_description
+            R.string.common_image,
+            R.string.common_video
         )) compose.onNodeWithText(context.getString(key)).assertExists()
         compose.onNodeWithText(context.getString(R.string.common_instructions)).assertDoesNotExist()
     }

@@ -46,7 +46,8 @@ import org.starfall.generative.shared.ui.icons.SharedIcon
 import org.starfall.generative.shared.ui.icons.Icons
 import org.starfall.generative.shared.ui.screens.LocalScreenTransitionActive
 import org.starfall.generative.shared.ui.layout.SettingsCard
-import org.starfall.generative.shared.ui.layout.AppSwipeTabs
+import org.starfall.generative.shared.ui.layout.AppBarTabRow
+import org.starfall.generative.shared.ui.layout.AppSwipePager
 
 @Composable
 internal fun RemoteMachineSettings(
@@ -94,21 +95,24 @@ internal fun RemoteMachineSettings(
     val pager = rememberPagerState(pageCount = { 2 })
     EditorScreenTemplate(
         title = stringResource(R.string.remote_ssh_google_oauth),
-        onBack = onBack
-    ) { padding ->
-        Column(
-            Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)
-        ) {
-            AppSwipeTabs(
+        onBack = onBack,
+        appBarContent = {
+            AppBarTabRow(
                 tabs = listOf(
                     stringResource(R.string.remote_server_ssh_keys),
                     stringResource(R.string.remote_server_google_oauth)
                 ),
                 pagerState = pager,
-                modifier = Modifier.fillMaxSize(),
-                tabRowModifier = Modifier.padding(horizontal = 16.dp),
-                tabTag = { if (it == 0) "remote-settings-ssh-tab" else "remote-settings-oauth-tab" },
-                spacing = 12.dp
+                tabTag = { if (it == 0) "remote-settings-ssh-tab" else "remote-settings-oauth-tab" }
+            )
+        }
+    ) { padding ->
+        Column(
+            Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)
+        ) {
+            AppSwipePager(
+                pagerState = pager,
+                modifier = Modifier.fillMaxSize().padding(top = 12.dp)
             ) { page ->
                 Column(
                     Modifier.fillMaxSize().fadingVerticalScroll(rememberScrollState()).padding(16.dp),
