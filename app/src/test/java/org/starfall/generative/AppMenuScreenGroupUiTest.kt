@@ -106,6 +106,7 @@ class AppMenuScreenGroupUiTest {
             GenerativeTheme(themeMode = "LIGHT", amoledMode = false, dynamicColor = false) {
                 AppMenuScreen(
                     onNavigateToChatOptions = { clicked += "Chat Configuration" },
+                    onNavigateToCustomHttpTools = { clicked += "Custom Tools" },
                     onNavigateToProviders = { clicked += "Providers" },
                     onNavigateToSpeech = { clicked += "Speech" },
                     onNavigateToVoice = { clicked += "Voice" },
@@ -120,10 +121,17 @@ class AppMenuScreenGroupUiTest {
 
         compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Chat Configuration"))
         compose.waitForIdle()
+        val firstGroup = compose.onNodeWithTag("app-menu-group-configuration").fetchSemanticsNode().boundsInRoot
         val first = compose.onNodeWithTag("app-menu-chat-options").fetchSemanticsNode().boundsInRoot
+        val tools = compose.onNodeWithTag("app-menu-feature-tools").fetchSemanticsNode().boundsInRoot
+        val customTools = compose.onNodeWithTag("app-menu-custom-http-tools").fetchSemanticsNode().boundsInRoot
         val middle = compose.onNodeWithTag("app-menu-providers").fetchSemanticsNode().boundsInRoot
         val speech = compose.onNodeWithTag("app-menu-speech").fetchSemanticsNode().boundsInRoot
         val last = compose.onNodeWithTag("app-menu-voice").fetchSemanticsNode().boundsInRoot
+        val mcp = compose.onNodeWithTag("app-menu-mcp").fetchSemanticsNode().boundsInRoot
+        val servicesGroup = compose.onNodeWithTag("app-menu-group-services").fetchSemanticsNode().boundsInRoot
+        assertTrue(tools.top > first.top && customTools.top > tools.top)
+        assertTrue(firstGroup.bottom < servicesGroup.top)
         assertTrue(last.top > speech.top)
         tapAt(Offset(first.left + 4f, first.top + 4f))
         tapAt(Offset(first.right - 4f, first.top + 4f))
@@ -135,13 +143,9 @@ class AppMenuScreenGroupUiTest {
         tapAt(Offset(middle.left + 24f, middle.top + 24f))
         tapAt(Offset(speech.left + 40f, speech.top + 24f))
         tapAt(Offset(last.left + 40f, last.bottom - 40f))
-
-        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Built-in tools"))
-        compose.waitForIdle()
-        val tools = compose.onNodeWithTag("app-menu-feature-tools").fetchSemanticsNode().boundsInRoot
-        val mcp = compose.onNodeWithTag("app-menu-mcp").fetchSemanticsNode().boundsInRoot
         tapAt(Offset(tools.left + 4f, tools.top + 4f))
         tapAt(Offset(tools.left + 40f, tools.top + 40f))
+        tapAt(Offset(customTools.left + 40f, customTools.top + 40f))
         tapAt(Offset(mcp.left + 40f, mcp.bottom - 40f))
 
         compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Remote SSH"))
@@ -155,7 +159,8 @@ class AppMenuScreenGroupUiTest {
         tapAt(Offset(server.right - 4f, server.bottom - 4f))
         tapAt(Offset(remote.left + 40f, remote.top + 40f))
         tapAt(Offset(server.left + 40f, server.top + 40f))
-        assertEquals(listOf("Chat Configuration", "Providers", "Speech", "Voice", "Tools", "MCP", "Remote", "Server"), clicked)
+        assertEquals(listOf("Chat Configuration", "Providers", "Speech", "Voice", "Tools",
+            "Custom Tools", "MCP", "Remote", "Server"), clicked)
     }
 
     @Test

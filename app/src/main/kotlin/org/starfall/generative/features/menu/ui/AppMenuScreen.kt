@@ -160,6 +160,21 @@ fun AppMenuScreen(
                         FeatureButton(stringResource(R.string.chat_configuration), FluentUi.Regular.Chat,
                             onNavigateToChatOptions, modifier, shape, "chat-options")
                     },
+                    ComponentGroupSlot("feature-tools") { modifier, shape ->
+                        FeatureButton(stringResource(R.string.built_in_tools), FluentUi.Regular.WrenchScrewdriver,
+                            onNavigateToToolsEditor, modifier, shape, "feature-tools")
+                    },
+                    ComponentGroupSlot("custom-http-tools") { modifier, shape ->
+                        FeatureButton(stringResource(R.string.custom_http_tools), FluentUi.Regular.Globe,
+                            onNavigateToCustomHttpTools, modifier, shape, "custom-http-tools")
+                    }
+                )
+            )
+        }
+        item(key = "services-group") {
+            ComponentGroup(
+                modifier = Modifier.testTag("app-menu-group-services"),
+                items = listOf(
                     ComponentGroupSlot("providers") { modifier, shape ->
                         FeatureButton(stringResource(R.string.model_providers), FluentUi.Regular.Cloud,
                             onNavigateToProviders, modifier, shape, "providers")
@@ -171,25 +186,10 @@ fun AppMenuScreen(
                     ComponentGroupSlot("voice") { modifier, shape ->
                         FeatureButton(stringResource(R.string.voice_services), FluentUi.Regular.PersonVoice,
                             onNavigateToVoice, modifier, shape, "voice")
-                    }
-                )
-            )
-        }
-        item(key = "tools-group") {
-            ComponentGroup(
-                modifier = Modifier.testTag("app-menu-group-tools"),
-                items = listOf(
-                    ComponentGroupSlot("feature-tools") { modifier, shape ->
-                        FeatureButton(stringResource(R.string.built_in_tools), FluentUi.Regular.WrenchScrewdriver,
-                            onNavigateToToolsEditor, modifier, shape, "feature-tools")
                     },
                     ComponentGroupSlot("mcp") { modifier, shape ->
                         FeatureButton(stringResource(R.string.mcp), Icons.Outlined.Mcp,
                             onNavigateToMcp, modifier, shape, "mcp")
-                    },
-                    ComponentGroupSlot("custom-http-tools") { modifier, shape ->
-                        FeatureButton(stringResource(R.string.custom_http_tools), FluentUi.Regular.Globe,
-                            onNavigateToCustomHttpTools, modifier, shape, "custom-http-tools")
                     }
                 )
             )
