@@ -254,6 +254,12 @@ class ToolChatViewModel internal constructor(
                 if (config?.enabled == true) {
                     val mediaProvider = providers.find { it.id == config.providerId }
                     val mediaModel = mediaProvider?.config?.modelConfigs?.get(config.modelId)
+                    val selectedModelName = mediaModel?.displayName?.ifBlank { config.modelId } ?: config.modelId
+                    val selectedModelDescription = selectedModelName.takeIf(String::isNotBlank)?.let { modelName ->
+                        val modelId = config.modelId.takeIf { it.isNotBlank() && it != modelName }
+                            ?.let { " (ID: $it)" }.orEmpty()
+                        " Selected model: $modelName$modelId. Tailor the prompt to this model's capabilities and prompt conventions."
+                    }.orEmpty()
                     val profile = settings().resolveMediaProfile(name == "generate_video", mediaModel)
                     val generationMode = profile.mode
                     val disabledParams = org.starfall.generative.shared.subfeatures.media.logic.effectiveMediaDisabledParams(
@@ -262,9 +268,9 @@ class ToolChatViewModel internal constructor(
                     tools += ToolDefinition(
                         name = name,
                         description = if (name == "generate_image") {
-                            "Generate or edit an image from a detailed prompt and optional attached/reference images. The app displays the saved image."
+                            "Generate or edit an image from a detailed prompt and optional attached/reference images. The app displays the saved image.$selectedModelDescription"
                         } else {
-                            "Generate a video from a detailed prompt and an optional attached/reference image or video. The app displays the saved video."
+                            "Generate a video from a detailed prompt and an optional attached/reference image or video. The app displays the saved video.$selectedModelDescription"
                         },
                         schema = mediaToolSchema(
                             name,
