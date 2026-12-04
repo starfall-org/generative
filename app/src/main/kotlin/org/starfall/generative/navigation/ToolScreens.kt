@@ -6,11 +6,16 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.navArgument
 import java.util.UUID
+import kotlinx.coroutines.launch
+import org.starfall.generative.database.preferences.AppPreferencesRepository
+import org.starfall.generative.database.repositories.VoiceRepository
 import org.starfall.generative.features.chatoptions.ui.ChatOptionsScreen
 import org.starfall.generative.features.home.chat.logic.ChatViewModel
 import org.starfall.generative.features.providers.shared.logic.ConfigurationViewModel
@@ -18,6 +23,7 @@ import org.starfall.generative.features.settings.logic.SettingsViewModel
 import org.starfall.generative.features.tools.ui.MediaRequestChainSettings
 import org.starfall.generative.features.tools.ui.MediaRequestProfileEditor
 import org.starfall.generative.features.tools.ui.ToolsEditor
+import org.starfall.generative.integrations.speech.VoiceRecognition
 import org.starfall.generative.shared.model.McpInfo
 import org.starfall.generative.shared.model.SpeechService
 import org.starfall.generative.shared.model.SystemToolConfig
@@ -32,6 +38,7 @@ import org.starfall.generative.shared.model.media.withDefaultMediaProfile
 import org.starfall.generative.shared.model.preferences.AppPreferences
 import org.starfall.generative.shared.model.provider.ModelProvider
 import org.starfall.generative.shared.model.provider.ProviderGroup
+import org.starfall.generative.shared.state.LocalWriteErrors
 
 /** Distinct NavHost destinations, not conditional pages inside Feature Tools. */
 internal object MediaProfileRoutes {
@@ -55,6 +62,9 @@ internal fun RetainedNavGraphBuilder.toolScreens(
     toolSettingsState: State<ToolSettings>,
     mcpServersState: State<List<McpInfo>>,
     speechServicesState: State<List<SpeechService>>,
+    voiceRepository: VoiceRepository,
+    voiceRecognition: VoiceRecognition,
+    voicePreferences: AppPreferencesRepository,
 ) {
     val appPrefs by appPrefsState
     val providerGroups by providerGroupsState
@@ -112,6 +122,10 @@ internal fun RetainedNavGraphBuilder.toolScreens(
             navArgument("instructionId") { type = NavType.StringType; defaultValue = "" }
         )
     ) { chatOptionsEntry ->
+        val voiceServices by voiceRepository.allServices.collectAsStateWithLifecycle(emptyList())
+        val availableVoiceServices = voiceServices.filter { voiceRecognition.target(it, providers) != null }
+        val systemVoiceEngines = remember(voiceRecognition) { voiceRecognition.systemEngines() }
+        val scope = rememberCoroutineScope()
         ChatOptionsScreen(
             initialTab = chatOptionsEntry.arguments?.getString("tab") ?: "helpers",
             initialInstructionId = chatOptionsEntry.arguments?.getString("instructionId").orEmpty(),
@@ -127,6 +141,11 @@ internal fun RetainedNavGraphBuilder.toolScreens(
             speechServices = speechServices,
             selectedSpeechServiceId = appPrefs.selectedSpeechServiceId,
             onSetTtsProvider = { viewModel.selectSpeechService(it) },
+            availableVoiceServices = availableVoiceServices,
+            systemVoiceEngines = systemVoiceEngines,
+            onSetSttService = { id ->
+                scope.launch(LocalWriteErrors.handler) { voicePreferences.setSelectedVoiceServiceId(id) }
+            },
             appPreferences = appPrefs,
             onAutoSummaryEnabledChange = settingsViewModel::setAutoSummaryEnabled,
             onSummarySuggestionEnabledChange = settingsViewModel::setSummarySuggestionEnabled,

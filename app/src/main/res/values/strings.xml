@@ -661,6 +661,10 @@
     <string name="tts_service_description">Speech service used to read messages aloud.</string>
     <string name="tts_service_none">No speech service selected</string>
     <string name="tts_service_empty">Add a Speech Service to choose one for TTS.</string>
+    <string name="stt_service">STT Service</string>
+    <string name="stt_service_description">Recognizes what you say in voice chat.</string>
+    <string name="stt_service_none">No STT service selected</string>
+    <string name="stt_service_empty">Add or configure an STT service in Voice chat services.</string>
     <string name="common_instructions">Instructions</string>
     <string name="chat_options_tab_skills">Skills</string>
     <string name="common_skills">Skills</string>
@@ -1575,13 +1579,14 @@
     <string name="voice_retry">Try again</string>
     <string name="voice_retry_send">Retry sending transcript</string>
     <string name="voice_error_send">Transcript could not be sent. Check the chat before retrying.</string>
-    <string name="voice_error_permission">Allow microphone access in Android settings and try again.</string>
+    <string name="voice_error_permission">Try again and allow microphone access when Android asks. If no prompt appears, check microphone access in Android settings.</string>
     <string name="voice_error_microphone">Microphone unavailable. Close other apps using it and try again.</string>
     <string name="voice_error_network">Recognition failed. Check the network and voice service settings, then try again.</string>
     <string name="voice_error_empty">No speech was recognized. Try speaking again.</string>
     <string name="voice_configure">Configure voice services</string>
     <string name="voice_choose_service">Select an available voice service to start.</string>
     <string name="voice_chat_unavailable">Select a chat model and make sure the conversation is ready.</string>
+    <string name="voice_chat_busy">The conversation is busy. Try voice chat again when it’s ready.</string>
     <string name="voice_error_playback">Could not read the reply aloud.</string>
     <string name="voice_error_language">Use a language tag such as en or vi-VN.</string>
     <string name="voice_error_too_long">Pause more often to keep each utterance under 45 seconds.</string>

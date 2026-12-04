@@ -19,7 +19,6 @@ import androidx.compose.ui.unit.dp
 import org.starfall.generative.R
 import org.starfall.generative.extensions.launcher.Launcher
 import org.starfall.generative.integrations.speech.VoiceRecognition
-import org.starfall.generative.integrations.speech.supportsVoiceModel
 import org.starfall.generative.shared.model.VoiceService
 import org.starfall.generative.shared.model.VoiceSource
 import org.starfall.generative.shared.model.provider.ModelProvider
@@ -118,10 +117,7 @@ fun VoiceServicesScreen(
                         ) {
                             items(visible, key = VoiceService::id) { service ->
                                 val provider = providersById[service.providerId]
-                                val available = when (service.source) {
-                                    VoiceSource.PROVIDER -> provider?.let { supportsVoiceModel(it, service.modelId.orEmpty()) } == true
-                                    VoiceSource.SYSTEM -> recognition.isSystemAvailable(service.systemComponent)
-                                }
+                                val available = recognition.target(service, providers) != null
                                 val subtitle = when (service.source) {
                                     VoiceSource.PROVIDER -> provider?.name ?: stringResource(R.string.model_providers)
                                     VoiceSource.SYSTEM -> engines[service.systemComponent] ?: systemLabel

@@ -654,7 +654,8 @@ internal fun AppNavigation(
                     voiceScreens(navController, voiceRepository, voiceRecognition, voicePreferences,
                         appPrefsState, providersState, providerGroupsState)
                     toolScreens(navController, viewModel, configurationViewModel, settingsViewModel, appPrefsState,
-                        providersState, providerGroupsState, toolSettingsState, mcpServersState, speechServicesState)
+                        providersState, providerGroupsState, toolSettingsState, mcpServersState, speechServicesState,
+                        voiceRepository, voiceRecognition, voicePreferences)
                     composable(AppDestination.STORAGE.route) {
                         StorageScreen(
                             store = toolFiles,

@@ -243,7 +243,7 @@ fun SpeechEditor(
                     image = serviceIcon,
                     onChange = { serviceIcon = it; onSaveIcon(currentService()) },
                     text = providerInitials(name),
-                    fallback = Icons.Outlined.RecordVoiceOver,
+                    fallback = Icons.Outlined.VolumeUp,
                     onBusyChange = { iconImporting = it },
                     matchName = engine.iconMatchName ?: selectedProvider?.name ?: name,
                     faviconBaseUrl = engine.brandHomepage() ?: providerBaseUrl,

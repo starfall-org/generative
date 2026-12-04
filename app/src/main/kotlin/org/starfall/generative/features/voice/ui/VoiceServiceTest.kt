@@ -63,7 +63,7 @@ internal fun VoiceServiceTest(target: VoiceRecognitionTarget?, recognition: Voic
     )
     OutlinedButton(
         enabled = target != null && !processing && finish?.isCompleted != true,
-        onClick = { finish?.complete(Unit) ?: request() }
+        onClick = { finish?.complete(Unit) ?: request { job == null } }
     ) { Text(stringResource(if (job == null) R.string.voice_test else R.string.voice_finish_test)) }
     if (job != null) Text(stringResource(if (processing) R.string.voice_transcribing else R.string.voice_listening))
     failure?.let { Text(stringResource(it.messageResource()), color = MaterialTheme.colorScheme.error) }

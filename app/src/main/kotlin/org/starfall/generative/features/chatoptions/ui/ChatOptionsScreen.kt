@@ -45,6 +45,7 @@ import org.starfall.generative.shared.model.SavedInstruction
 import org.starfall.generative.shared.model.SpeechService
 import org.starfall.generative.shared.model.SystemToolConfig
 import org.starfall.generative.shared.model.ToolSettings
+import org.starfall.generative.shared.model.VoiceService
 import org.starfall.generative.shared.model.defaultAgentSkills
 import org.starfall.generative.shared.model.isValidAgentSkillName
 import java.util.UUID
@@ -80,6 +81,9 @@ fun ChatOptionsScreen(
     speechServices: List<SpeechService> = emptyList(),
     selectedSpeechServiceId: String? = null,
     onSetTtsProvider: (String) -> Unit = {},
+    availableVoiceServices: List<VoiceService> = emptyList(),
+    systemVoiceEngines: Map<String, String> = emptyMap(),
+    onSetSttService: (String) -> Unit = {},
     appPreferences: AppPreferences = AppPreferences(),
     onAutoSummaryEnabledChange: (Boolean) -> Unit = {},
     onSummarySuggestionEnabledChange: (Boolean) -> Unit = {},
@@ -406,6 +410,15 @@ fun ChatOptionsScreen(
                                         providers = providers,
                                         selectedSpeechServiceId = selectedSpeechServiceId,
                                         onProviderChange = onSetTtsProvider
+                                    )
+                                }
+                                item {
+                                    SttServiceSettings(
+                                        services = availableVoiceServices,
+                                        providers = providers,
+                                        systemEngines = systemVoiceEngines,
+                                        selectedServiceId = appPreferences.selectedVoiceServiceId,
+                                        onServiceChange = onSetSttService
                                     )
                                 }
                             }

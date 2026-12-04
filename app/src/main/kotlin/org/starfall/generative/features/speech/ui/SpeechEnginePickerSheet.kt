@@ -108,7 +108,7 @@ internal fun SpeechEnginePickerSheet(
                         image = option.iconImage,
                         modifier = Modifier.size(42.dp),
                         matchName = option.iconName,
-                        fallback = Icons.Outlined.RecordVoiceOver,
+                        fallback = Icons.Outlined.VolumeUp,
                         text = providerInitials(option.title)
                     )
                 },

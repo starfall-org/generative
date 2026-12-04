@@ -30,6 +30,12 @@ private class VoiceSubmitter {
     var submit: (suspend (String) -> Boolean)? = null
 }
 
+private fun VoiceChatRuntime?.startNotice(): Int? = when {
+    this?.busy == true -> R.string.voice_chat_busy
+    this?.ready != true -> R.string.voice_chat_unavailable
+    else -> null
+}
+
 @Composable
 internal fun rememberVoiceChatControls(
     coordinator: VoiceChatCoordinator,
@@ -43,7 +49,7 @@ internal fun rememberVoiceChatControls(
     openServices: () -> Unit,
 ): ChatVoiceControls {
     val currentRuntime by rememberUpdatedState(runtime)
-    val currentForeground by rememberUpdatedState(foreground)
+    val currentActive by rememberUpdatedState(foreground && enabled)
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     val submitter = remember { VoiceSubmitter() }
@@ -60,21 +66,28 @@ internal fun rememberVoiceChatControls(
         active = foreground && enabled,
         onStop = {
             coordinator.exit()
-            if (!currentForeground) {
+            if (!currentActive) {
                 notice = null
                 entry = null
             }
         },
-        onGranted = {
+        onGranted = onGranted@{
             val pending = entry
             entry = null
             val now = currentRuntime()
             val prefs = preferences.currentPreferences
-            if (pending != null && now != null && now.ready && !now.busy &&
+            if (pending != null && now != null &&
                 pending.runtime.identity == now.identity && pending.runtime.conversationId == now.conversationId &&
                 pending.runtime.selectionRevision == now.selectionRevision &&
-                pending.target == currentTarget() && pending.composerReady() && prefs?.voiceModeEnabled == true
+                prefs?.voiceModeEnabled == true
             ) {
+                val target = currentTarget()
+                val blocked = if (target == null) R.string.voice_choose_service else now.startNotice()
+                if (blocked != null) {
+                    notice = blocked
+                    return@onGranted
+                }
+                if (target != pending.target || !pending.composerReady()) return@onGranted
                 focus.clearFocus(force = true)
                 keyboard?.hide()
                 val silenceMillis = (normalizeVoiceDelay(prefs.voiceAutoSendDelaySeconds) * 1000).toLong()
@@ -88,7 +101,7 @@ internal fun rememberVoiceChatControls(
                             viewModel.providers.value.any { it == provider }
                         } ?: true
                         if (currentPrefs?.voiceModeEnabled == true && recognition.hasPermission() &&
-                            currentService() == pending.target.service && unchangedProvider && currentForeground
+                            currentService() == pending.target.service && unchangedProvider && currentActive
                         ) currentRuntime() else null
                     },
                     submit = { text ->
@@ -123,14 +136,18 @@ internal fun rememberVoiceChatControls(
         coordinator = coordinator,
         enabled = enabled,
         enter = { composerReady ->
-            if (coordinator.state.value == null && composerReady()) {
+            request {
+                if (coordinator.state.value != null || !composerReady()) return@request false
                 val now = currentRuntime()
                 val target = currentTarget()
-                when {
-                    target == null -> notice = R.string.voice_choose_service
-                    now == null || !now.ready || now.busy -> notice = R.string.voice_chat_unavailable
-                    else -> { entry = VoiceEntry(now, target, composerReady); request() }
+                val blocked = if (target == null) R.string.voice_choose_service else now.startNotice()
+                if (blocked != null) {
+                    notice = blocked
+                    return@request false
                 }
+                if (now == null || target == null) return@request false
+                entry = VoiceEntry(now, target, composerReady)
+                true
             }
         },
         registerSubmit = { conversationId, submit ->

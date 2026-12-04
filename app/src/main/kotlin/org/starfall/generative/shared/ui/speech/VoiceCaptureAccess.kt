@@ -13,63 +13,78 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import org.starfall.generative.R
 import org.starfall.generative.shared.model.VoiceRecognitionFailure
 
+private enum class MicrophoneRequest { IN_FLIGHT, DISCARDED, GRANTED, DENIED }
+
 @Composable
 fun rememberVoiceCaptureAccess(
     active: Boolean,
     onStop: () -> Unit,
     onGranted: () -> Unit,
     onDenied: () -> Unit,
-): () -> Unit {
+): (prepare: () -> Boolean) -> Unit {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val latestActive by rememberUpdatedState(active)
     val latestStop by rememberUpdatedState(onStop)
     val latestGranted by rememberUpdatedState(onGranted)
     val latestDenied by rememberUpdatedState(onDenied)
-    var pending by remember(lifecycle) { mutableStateOf(false) }
-    var grantedOnResume by remember(lifecycle) { mutableStateOf(false) }
-    val request = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (pending && latestActive && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
-            if (!granted) latestDenied()
-            else if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) latestGranted()
-            else grantedOnResume = true
+    var pending by remember(lifecycle) { mutableStateOf<MicrophoneRequest?>(null) }
+
+    fun hasMicrophonePermission() =
+        ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+
+    fun deliverResult() {
+        if (!latestActive || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
+        val granted = when (pending) {
+            MicrophoneRequest.GRANTED -> hasMicrophonePermission()
+            MicrophoneRequest.DENIED -> false
+            else -> return
         }
-        pending = false
+        pending = null
+        if (granted) latestGranted() else latestDenied()
+    }
+
+    fun discardResult() {
+        pending = when (pending) {
+            MicrophoneRequest.IN_FLIGHT, MicrophoneRequest.DISCARDED -> MicrophoneRequest.DISCARDED
+            else -> null
+        }
+    }
+
+    val request = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        pending = when {
+            pending != MicrophoneRequest.IN_FLIGHT || !latestActive -> null
+            granted -> MicrophoneRequest.GRANTED
+            else -> MicrophoneRequest.DENIED
+        }
+        deliverResult()
     }
     DisposableEffect(active, lifecycle) {
         if (!active) {
-            pending = false
-            grantedOnResume = false
+            discardResult()
             latestStop()
         }
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_PAUSE -> latestStop()
-                Lifecycle.Event.ON_STOP -> {
-                    pending = false
-                    grantedOnResume = false
-                }
-                Lifecycle.Event.ON_RESUME -> if (grantedOnResume && latestActive) {
-                    grantedOnResume = false
-                    latestGranted()
-                }
+                // Android's permission UI can stop the activity while a request is in flight.
+                Lifecycle.Event.ON_RESUME -> deliverResult()
                 else -> Unit
             }
         }
         lifecycle.addObserver(observer)
         onDispose {
-            pending = false
-            grantedOnResume = false
+            discardResult()
             lifecycle.removeObserver(observer)
             latestStop()
         }
     }
-    return {
-        if (!pending && latestActive && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-            if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+    return { prepare ->
+        if (pending == null && latestActive && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && prepare()) {
+            if (hasMicrophonePermission()) {
                 latestGranted()
             } else {
-                pending = true
+                pending = MicrophoneRequest.IN_FLIGHT
                 request.launch(Manifest.permission.RECORD_AUDIO)
             }
         }

@@ -522,6 +522,10 @@
     <string name="tts_service_description">Dịch vụ giọng nói dùng để đọc tin nhắn.</string>
     <string name="tts_service_none">Chưa chọn dịch vụ giọng nói</string>
     <string name="tts_service_empty">Thêm dịch vụ giọng nói để chọn sử dụng cho TTS.</string>
+    <string name="stt_service">Dịch vụ STT</string>
+    <string name="stt_service_description">Nhận dạng lời bạn nói khi trò chuyện bằng giọng nói.</string>
+    <string name="stt_service_none">Chưa chọn dịch vụ STT</string>
+    <string name="stt_service_empty">Thêm hoặc thiết lập dịch vụ STT trong mục Dịch vụ trò chuyện bằng giọng nói.</string>
     <string name="common_instructions">Chỉ dẫn</string>
     <string name="chat_options_tab_skills">Kỹ năng</string>
     <string name="common_skills">Kỹ năng</string>
@@ -1253,13 +1257,14 @@
     <string name="voice_retry">Thử lại</string>
     <string name="voice_retry_send">Thử gửi lại văn bản</string>
     <string name="voice_error_send">Không thể gửi văn bản. Kiểm tra cuộc trò chuyện trước khi thử lại.</string>
-    <string name="voice_error_permission">Cho phép truy cập micrô trong phần cài đặt Android rồi thử lại.</string>
+    <string name="voice_error_permission">Hãy thử lại và cho phép truy cập micrô khi Android hỏi. Nếu không thấy yêu cầu cấp quyền, hãy kiểm tra quyền micrô trong phần cài đặt Android.</string>
     <string name="voice_error_microphone">Micrô không khả dụng. Đóng các ứng dụng đang dùng micrô rồi thử lại.</string>
     <string name="voice_error_network">Nhận dạng thất bại. Kiểm tra mạng và cài đặt dịch vụ giọng nói rồi thử lại.</string>
     <string name="voice_error_empty">Không nhận dạng được lời nói. Hãy thử nói lại.</string>
     <string name="voice_configure">Thiết lập dịch vụ giọng nói</string>
     <string name="voice_choose_service">Chọn một dịch vụ giọng nói khả dụng để bắt đầu.</string>
     <string name="voice_chat_unavailable">Chọn mô hình trò chuyện và kiểm tra xem cuộc trò chuyện đã sẵn sàng chưa.</string>
+    <string name="voice_chat_busy">Cuộc trò chuyện đang xử lý. Hãy thử lại khi cuộc trò chuyện sẵn sàng.</string>
     <string name="voice_error_playback">Không thể đọc phản hồi thành tiếng.</string>
     <string name="voice_error_language">Dùng mã ngôn ngữ như en hoặc vi-VN.</string>
     <string name="voice_error_too_long">Hãy ngắt quãng thường xuyên hơn để mỗi lượt nói ngắn hơn 45 giây.</string>

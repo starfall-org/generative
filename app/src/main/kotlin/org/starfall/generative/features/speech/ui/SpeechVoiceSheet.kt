@@ -72,7 +72,7 @@ internal fun SpeechVoiceSheet(
                     selected = selected,
                     icon = {
                         SharedIcon(
-                            Icons.Outlined.RecordVoiceOver,
+                            Icons.Outlined.VolumeUp,
                             contentDescription = null,
                             modifier = Modifier.size(40.dp),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant

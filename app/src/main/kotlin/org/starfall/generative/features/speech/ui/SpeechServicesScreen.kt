@@ -244,7 +244,7 @@ private fun SpeechServiceUnifiedCard(
                     image = service.icon ?: provider?.icon?.takeUnless { service.engine.standalone },
                     modifier = Modifier.size(42.dp),
                     text = providerInitials(provider?.name ?: service.name),
-                    fallback = Icons.Outlined.RecordVoiceOver,
+                    fallback = Icons.Outlined.VolumeUp,
                     matchName = service.engine.iconMatchName ?: provider?.name ?: service.name
                 )
             },
@@ -268,7 +268,7 @@ private fun SpeechServiceUnifiedCard(
                         deleteColor = MaterialTheme.colorScheme.error,
                         firstActionText = stringResource(R.string.speech_set_as_tts_service)
                             .takeUnless { selected },
-                        firstActionImageVector = Icons.Outlined.RecordVoiceOver
+                        firstActionImageVector = Icons.Outlined.VolumeUp
                             .takeUnless { selected },
                         onFirstAction = if (selected) null else onSetTtsProvider
                     )

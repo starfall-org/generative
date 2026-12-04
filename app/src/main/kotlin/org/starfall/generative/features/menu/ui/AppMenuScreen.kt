@@ -165,7 +165,7 @@ fun AppMenuScreen(
                             onNavigateToProviders, modifier, shape, "providers")
                     },
                     ComponentGroupSlot("speech") { modifier, shape ->
-                        FeatureButton(stringResource(R.string.speech_synthesis_services), FluentUi.Regular.PersonVoice,
+                        FeatureButton(stringResource(R.string.speech_synthesis_services), FluentUi.Regular.Speaker2,
                             onNavigateToSpeech, modifier, shape, "speech")
                     },
                     ComponentGroupSlot("voice") { modifier, shape ->
