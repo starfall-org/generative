@@ -637,7 +637,7 @@
     <string name="chat_configuration">Chat Configuration</string>
     <string name="built_in_tools">Built-in tools</string>
     <string translatable="false" name="mcp">MCP</string>
-    <string name="speech_synthesis_services">Speech synthesis services</string>
+    <string name="speech_synthesis_services">Speech Synthesis Services</string>
     <string translatable="false" name="remote_ssh">Remote SSH</string>
     <string name="media_management">Media management</string>
     <string name="icons_management">Icons management</string>
@@ -664,7 +664,7 @@
     <string name="stt_service">STT Service</string>
     <string name="stt_service_description">Recognizes what you say in voice chat.</string>
     <string name="stt_service_none">No STT service selected</string>
-    <string name="stt_service_empty">Add or configure an STT service in Voice chat services.</string>
+    <string name="stt_service_empty">Add or configure an STT service in Speech Recognition Services.</string>
     <string name="common_instructions">Instructions</string>
     <string name="chat_options_tab_skills">Skills</string>
     <string name="common_skills">Skills</string>
@@ -1549,7 +1549,7 @@
     <string name="server_provider_auth_code">Authorization code or redirect URL</string>
     <string name="server_provider_submit_code">Submit</string>
     <string name="sidebar_open_project">Open project</string>
-    <string name="voice_services">Voice chat services</string>
+    <string name="voice_services">Speech Recognition Services</string>
     <string name="voice_chat">Voice chat</string>
     <string name="voice_enable">Enable voice mode</string>
     <string name="voice_auto_send_delay">Auto-send delay (%1$s s)</string>

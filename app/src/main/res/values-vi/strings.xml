@@ -525,7 +525,7 @@
     <string name="stt_service">Dịch vụ STT</string>
     <string name="stt_service_description">Nhận dạng lời bạn nói khi trò chuyện bằng giọng nói.</string>
     <string name="stt_service_none">Chưa chọn dịch vụ STT</string>
-    <string name="stt_service_empty">Thêm hoặc thiết lập dịch vụ STT trong mục Dịch vụ trò chuyện bằng giọng nói.</string>
+    <string name="stt_service_empty">Thêm hoặc thiết lập dịch vụ STT trong mục Speech Recognition Services.</string>
     <string name="common_instructions">Chỉ dẫn</string>
     <string name="chat_options_tab_skills">Kỹ năng</string>
     <string name="common_skills">Kỹ năng</string>
@@ -984,7 +984,6 @@
     <string name="customization_input_blur_description">Làm mờ nội dung chat phía sau vùng nhập trên Android 12 trở lên. Chữ và nút bấm vẫn rõ nét.</string>
     <string name="settings_website">Trang web</string>
     <string name="built_in_tools">Công cụ tích hợp</string>
-    <string name="speech_synthesis_services">Dịch vụ tổng hợp giọng nói</string>
     <string name="media_management">Quản lý media</string>
     <string name="icons_management">Quản lý biểu tượng</string>
     <string name="app_menu_settings">Cài đặt</string>
@@ -1227,7 +1226,6 @@
     <string name="server_provider_auth_code">Mã xác thực hoặc URL chuyển hướng</string>
     <string name="server_provider_submit_code">Gửi</string>
     <string name="sidebar_open_project">Mở dự án</string>
-    <string name="voice_services">Dịch vụ trò chuyện bằng giọng nói</string>
     <string name="voice_chat">Trò chuyện bằng giọng nói</string>
     <string name="voice_enable">Bật chế độ giọng nói</string>
     <string name="voice_auto_send_delay">Độ trễ tự động gửi (%1$s giây)</string>
