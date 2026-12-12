@@ -55,6 +55,9 @@ data class ServerProvider(
     @SerialName("custom_model_id") val customModelId: Boolean,
     @SerialName("key_selection_required") val keySelectionRequired: Boolean,
     val keys: List<ServerProviderKey>, val models: List<ServerModel>,
+    // Older servers omit the public connection metadata.
+    @SerialName("base_url") val baseUrl: String? = null,
+    @SerialName("auth_method") val authMethod: String? = null,
 )
 @Serializable
 data class ServerProviderKey(val id: String, val label: String, val availability: String = "unknown")

@@ -34,6 +34,8 @@ import org.starfall.generative.integrations.generativeserver.GenerativeServerInv
 import org.starfall.generative.integrations.generativeserver.GenerativeServerSessions
 import org.starfall.generative.integrations.generativeserver.GenerativeServerSshTransport
 import org.starfall.generative.integrations.generativeserver.GenerativeServerTransport
+import org.starfall.generative.integrations.generativeserver.catalogConfiguration
+import org.starfall.generative.integrations.generativeserver.catalogMcp
 import org.starfall.generative.integrations.remote.RemoteMachineService
 import org.starfall.generative.integrations.opencode.OpenCodeAuthentication
 import org.starfall.generative.integrations.opencode.OpenCodeCredentials
@@ -49,6 +51,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import org.starfall.generative.shared.model.api.ModelApiType
 import org.starfall.generative.shared.model.McpInfo
+import org.starfall.generative.shared.model.provider.ProviderConfiguration
 import org.starfall.generative.shared.model.provider.ModelProvider
 import org.starfall.generative.shared.model.RemoteMachineType
 import org.starfall.generative.shared.model.RemoteMachine
@@ -148,7 +151,9 @@ class ServerConnections(val repository: ServerConnectionRepository, private val 
         return withServerSession(id) {
             catalog().providers.map { ServerInventoryItem(it.id, it.name, it.type,
                 providerType = ModelApiType.entries.firstOrNull { type -> type.name.equals(it.type, true) }
-                    ?: ModelApiType.OPENAI) }
+                    ?: ModelApiType.OPENAI, url = it.baseUrl, config = it.catalogConfiguration(),
+                authMethod = AuthMethod.entries.firstOrNull { method -> method.name.equals(it.authMethod, true) }
+                    ?: AuthMethod.PLATFORM_DEFAULT) }
         }
     }
 
@@ -237,7 +242,7 @@ class ServerConnections(val repository: ServerConnectionRepository, private val 
                 mcpCatalog()?.map { server ->
                     ServerInventoryItem(server.getValue("id").jsonPrimitive.content,
                         server.getValue("name").jsonPrimitive.content, "unknown",
-                        url = (server["url"] as? JsonPrimitive)?.contentOrNull)
+                        url = (server["url"] as? JsonPrimitive)?.contentOrNull, mcp = server.catalogMcp())
                 }
             }
         }
@@ -462,7 +467,9 @@ internal fun ServerConnectionDraft.needsServerCredentials(profile: ServerConnect
 
 data class ServerInventoryItem(
     val id: String, val name: String, val detail: String, val integrationId: String? = null,
-    val providerType: ModelApiType = ModelApiType.OPENAI, val url: String? = null
+    val providerType: ModelApiType = ModelApiType.OPENAI, val url: String? = null,
+    val config: ProviderConfiguration = ProviderConfiguration(), val mcp: McpInfo? = null,
+    val authMethod: AuthMethod = AuthMethod.PLATFORM_DEFAULT,
 )
 data class ServerProject(val name: String, val directory: String)
 

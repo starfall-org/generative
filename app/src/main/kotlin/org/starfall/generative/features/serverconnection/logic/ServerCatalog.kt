@@ -16,6 +16,7 @@ import org.starfall.generative.R
 import org.starfall.generative.integrations.generativeserver.GenerativeServerRpcException
 import org.starfall.generative.shared.model.McpInfo
 import org.starfall.generative.shared.model.ToolSettings
+import org.starfall.generative.shared.model.auth.Authorization
 import org.starfall.generative.shared.model.provider.ModelProvider
 
 internal class ServerCatalog(
@@ -46,11 +47,12 @@ internal class ServerCatalog(
 
     val providerRows: List<ModelProvider>
         get() = items.inCatalogOrder(providerOrder).map { item ->
-            ModelProvider(item.id, item.name, item.providerType, baseUrl = item.url.orEmpty())
+            ModelProvider(item.id, item.name, item.providerType, baseUrl = item.url.orEmpty(), config = item.config,
+                auth = Authorization(method = item.authMethod))
         }
     val mcpRows: List<McpInfo>
         get() = items.inCatalogOrder(mcpOrder).map { item ->
-            mcpDrafts[item.id] ?: McpInfo(item.id, item.name, url = item.url)
+            mcpDrafts[item.id] ?: item.mcp ?: McpInfo(item.id, item.name, url = item.url)
         }
     val mcpSettings: ToolSettings
         get() = ToolSettings(quickMcp = items.associate { it.id to (it.detail == "connected") })
