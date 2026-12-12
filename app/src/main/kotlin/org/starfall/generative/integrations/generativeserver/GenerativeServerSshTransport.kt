@@ -4,6 +4,10 @@ import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.net.SocketTimeoutException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -25,9 +29,17 @@ class GenerativeServerSshTransport internal constructor(
             readGenerativeServerFrame(stream.input)
         }
 
-        private suspend fun <T : Any> frameIO(operation: () -> T): T =
+        private suspend fun <T : Any> frameIO(operation: () -> T): T = try {
             withTimeoutOrNull(30_000) { cancellableFrameIO(stream::cancel, operation) }
                 ?: throw SocketTimeoutException("Generative Server SSH frame timed out")
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            withContext(NonCancellable) { delay(20) }
+            val diagnostic = cleanSshDiagnostic(stream.errorText())
+            if (diagnostic.isBlank() || failure.message?.contains(diagnostic) == true) throw failure
+            throw IOException("${failure.message ?: "SSH stdio command failed"}: $diagnostic", failure)
+        }
 
         override fun close() = stream.close()
     }
@@ -45,10 +57,8 @@ class GenerativeServerSshTransport internal constructor(
             cli=${'$'}(command -v generative)
         """.trimIndent()
 
-        // Compatibility with CLIs that require an explicit service start. A manually
-        // started daemon can still accept pair/stream even without a managed service.
-        private const val START_SERVICE = "\"\$cli\" service start </dev/null >/dev/null 2>&1 || :"
-        private const val STREAM_COMMAND = "$START_SERVICE; exec \"\$cli\" stream --stdio"
+        // The CLI owns waiting for and starting its service, including startup diagnostics.
+        private const val STREAM_COMMAND = "exec \"\$cli\" stream --stdio"
         private const val CLI_READY = "generative-cli-ready\n"
 
         private val pairCommand = """
@@ -64,8 +74,6 @@ class GenerativeServerSshTransport internal constructor(
                 rm -f "${'$'}script"
                 cli="${'$'}HOME/.local/bin/generative"
                 [ -x "${'$'}cli" ] || exit 1
-            else
-                $START_SERVICE
             fi
             printf 'generative-cli-ready\n'
             exec "${'$'}cli" pair --stdio --transport tcp
@@ -74,22 +82,34 @@ class GenerativeServerSshTransport internal constructor(
         private fun shellCommand(script: String) = "sh -c '${script.replace("'", "'\"'\"'")}'"
 
         private fun cliCommand(command: String) =
-            shellCommand("$findCli\n[ -n \"\$cli\" ] || exit 127\n$command")
+            shellCommand("$findCli\n[ -n \"\$cli\" ] || { printf 'Generative CLI not found in PATH\\n' >&2; exit 127; }\n$command")
 
         suspend fun pair(remote: RemoteMachineService, machineId: String): SshPairing =
             pairUsing { command -> remote.openExecStream(machineId.also { require(it.isNotBlank()) }, command) }
 
         internal suspend fun pairUsing(openStream: suspend (String) -> RemoteExecStream): SshPairing {
+            var stderr = ""
             val response = withTimeoutOrNull(180_000) {
                 openStream(shellCommand(pairCommand)).use { command ->
-                    cancellableFrameIO(command::cancel) {
-                        readLimited(command.input, 16 * 1024).toString(Charsets.UTF_8)
+                    try {
+                        cancellableFrameIO(command::cancel) {
+                            readLimited(command.input, 16 * 1024).toString(Charsets.UTF_8)
+                        }
+                    } finally {
+                        withContext(NonCancellable) { delay(20) }
+                        stderr = command.errorText()
                     }
                 }
-            } ?: throw GenerativeCliSetupException()
-            if (!response.startsWith(CLI_READY)) throw GenerativeCliSetupException()
+            } ?: throw GenerativeCliSetupException(stderr)
+            if (!response.startsWith(CLI_READY)) throw GenerativeCliSetupException(stderr.ifBlank { response })
             val paired = try { GenerativeServerCodec.json.decodeFromString<FramedPairing>(response.removePrefix(CLI_READY)) }
-                catch (_: Exception) { throw GenerativeServerProtocolException("Invalid SSH pairing response") }
+                catch (_: Exception) {
+                    val diagnostic = cleanSshDiagnostic(stderr)
+                    throw GenerativeServerProtocolException(
+                        if (diagnostic.isBlank()) "Invalid SSH pairing response"
+                        else "Invalid SSH pairing response: $diagnostic"
+                    )
+                }
             if (paired.protocol != 5 || paired.transport != "tcp" || paired.clientId.isBlank() ||
                 paired.secret.isBlank() || paired.fingerprint.isBlank()) {
                 throw GenerativeServerProtocolException("Incompatible SSH pairing response")
@@ -114,7 +134,14 @@ class GenerativeServerSshTransport internal constructor(
     }
 }
 
-internal class GenerativeCliSetupException : IOException("Generative CLI setup failed")
+internal class GenerativeCliSetupException(detail: String = "") : IOException(
+    cleanSshDiagnostic(detail).let {
+        if (it.isBlank()) "Generative CLI setup failed" else "Generative CLI setup failed: $it"
+    }
+)
+
+private fun cleanSshDiagnostic(value: String): String =
+    value.filter { it == '\n' || it == '\t' || it >= ' ' }.trim().take(1024)
 
 class SshPairing(val identity: PairedIdentity, val endpoint: String)
 

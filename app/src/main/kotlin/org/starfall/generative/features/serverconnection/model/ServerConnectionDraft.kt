@@ -17,4 +17,6 @@ internal class ServerConnectionDraft(
     val tcpEndpoint: String = "",
 )
 
-internal enum class SshSetupStatus { RUNNING, INSTALL_FAILED, PAIRING_FAILED }
+internal enum class SshSetupStatus { RUNNING, SETUP_FAILED, PAIRING_FAILED }
+
+internal data class SshSetupState(val status: SshSetupStatus, val detail: String? = null)

@@ -1417,7 +1417,8 @@
     <string name="server_connection_ssh_hint">Uses the selected Remote SSH machine and installs the Generative CLI if needed.</string>
     <string name="server_connection_ssh_setup">Setting up Generative CLI over SSH…</string>
     <string name="server_connection_ssh_pending">Setup incomplete. Open this connection and save to retry.</string>
-    <string name="server_connection_ssh_setup_failed">Could not prepare the Generative CLI. Check that the remote machine runs Linux or macOS on x86-64 or ARM64, has curl, python3 and SHA-256 tools, and can reach GitHub.</string>
+    <string name="server_connection_ssh_setup_failed">Could not set up the Generative Server connection over SSH. Check the remote CLI and server service; see the details below for the reported error.</string>
+    <string name="server_connection_error_details">Details: %1$s</string>
     <string name="server_connection_ssh_repair_hint">Saving will pair a new SSH identity. Its previous Generative Server chat history will not transfer.</string>
     <string name="server_connection_ssh_rename_hint">Keep the selected SSH machine unchanged to rename without pairing again.</string>
     <string name="server_connection_empty">No server runtimes</string>

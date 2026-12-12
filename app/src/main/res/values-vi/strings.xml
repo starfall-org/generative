@@ -1098,7 +1098,8 @@
     <string name="server_connection_ssh_hint">Dùng máy Remote SSH đã chọn và cài đặt Generative CLI nếu cần.</string>
     <string name="server_connection_ssh_setup">Đang thiết lập Generative CLI qua SSH…</string>
     <string name="server_connection_ssh_pending">Chưa thiết lập xong. Mở kết nối này rồi bấm Lưu để thử lại.</string>
-    <string name="server_connection_ssh_setup_failed">Không thể thiết lập Generative CLI. Hãy kiểm tra máy từ xa chạy Linux hoặc macOS trên x86-64 hoặc ARM64, có curl, python3 và công cụ SHA-256, và có thể truy cập GitHub.</string>
+    <string name="server_connection_ssh_setup_failed">Không thể thiết lập kết nối Generative Server qua SSH. Hãy kiểm tra CLI và dịch vụ máy chủ trên máy từ xa; xem chi tiết lỗi bên dưới.</string>
+    <string name="server_connection_error_details">Chi tiết: %1$s</string>
     <string name="server_connection_ssh_repair_hint">Lưu sẽ ghép nối một danh tính SSH mới. Lịch sử trò chuyện của danh tính cũ trên Generative Server sẽ không được chuyển sang.</string>
     <string name="server_connection_ssh_rename_hint">Giữ nguyên máy SSH đã chọn để đổi tên mà không cần ghép nối lại.</string>
     <string name="server_connection_empty">Chưa có Server Runtime</string>

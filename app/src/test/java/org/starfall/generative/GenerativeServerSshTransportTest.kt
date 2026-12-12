@@ -46,6 +46,7 @@ class GenerativeServerSshTransportTest {
         assertEquals(1, commands.size)
         assertTrue(commands[0].contains("https://raw.githubusercontent.com/starfall-org/generative-server/main/install.sh"))
         assertTrue(commands[0].contains("exec \"\$cli\" pair --stdio --transport tcp"))
+        assertFalse(commands[0].contains("service start"))
         assertTrue(commands[0].contains("SERVERSIDE_INSTALL_SERVICE=1"))
         assertFalse(commands[0].contains(" version"))
         assertEquals("owner", paired.identity.clientId)
@@ -60,13 +61,25 @@ class GenerativeServerSshTransportTest {
             GenerativeServerSshTransport.pairUsing {
                 opened++
                 RemoteExecStream(ByteArrayInputStream(byteArrayOf()), ByteArrayOutputStream()) { released++ }
+                    .also { it.setErrorOutput { "server_unavailable: daemon could not start" } }
             }
             fail("Pairing continued after failed CLI setup")
         } catch (failure: IOException) {
-            assertEquals("Generative CLI setup failed", failure.message)
+            assertTrue(failure.message.orEmpty().contains("server_unavailable: daemon could not start"))
         }
         assertEquals(1, opened)
         assertEquals(1, released)
+    }
+
+    @Test fun failedSshStdioRpcIncludesRemoteCliStderr() = runBlocking {
+        val identity = PairedIdentity("owner", "secret", "server")
+        val stream = RemoteExecStream(ByteArrayInputStream(byteArrayOf()), ByteArrayOutputStream()) {}
+            .also { it.setErrorOutput { "server_unavailable: daemon data socket unavailable" } }
+        val client = GenerativeServerClient(GenerativeServerSshTransport({ stream }, identity), identity)
+
+        val failure = runCatching { client.rpc(RpcRequest("check", "capabilities.get")) }.exceptionOrNull()
+
+        assertTrue(failure?.message.orEmpty().contains("server_unavailable: daemon data socket unavailable"))
     }
 
     @Test fun failedPairingAfterCliSetupIsAProtocolError() = runBlocking {
@@ -108,6 +121,8 @@ class GenerativeServerSshTransportTest {
         val identity = PairedIdentity("owner", "secret", "server")
         val client = GenerativeServerClient(GenerativeServerSshTransport({ command ->
             assertTrue(command.contains("exec \"\$cli\" stream --stdio"))
+            assertTrue(command.contains("Generative CLI not found in PATH"))
+            assertFalse(command.contains("service start"))
             assertFalse(command.contains("install.sh"))
             stream
         }, identity), identity)

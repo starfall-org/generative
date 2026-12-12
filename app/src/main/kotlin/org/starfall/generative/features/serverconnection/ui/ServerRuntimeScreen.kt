@@ -46,6 +46,7 @@ fun ServerRuntimeScreen(service: ServerConnections, onProviders: (String) -> Uni
     var revoking by remember { mutableStateOf<ServerConnectionProfile?>(null) }
     var testing by remember { mutableStateOf<ServerConnectionProfile?>(null) }
     var result by remember { mutableStateOf<Int?>(null) }
+    var resultDetail by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val closeEditor = { editorPage = null }
@@ -58,9 +59,10 @@ fun ServerRuntimeScreen(service: ServerConnections, onProviders: (String) -> Uni
         busy = true
         scope.launch {
             result = null
+            resultDetail = null
             try { block(); result = successMessage }
             catch (e: CancellationException) { throw e }
-            catch (_: Exception) { result = failureMessage }
+            catch (e: Exception) { result = failureMessage; resultDetail = e.message?.take(1024) }
             finally { busy = false }
         }
     }
@@ -78,6 +80,7 @@ fun ServerRuntimeScreen(service: ServerConnections, onProviders: (String) -> Uni
             error = result?.takeIf {
                 it == R.string.server_connection_failed || it == R.string.server_connection_opencode_failed
             },
+            errorDetail = resultDetail,
             catalogContent = {
                 page.profile?.let { profile ->
                     ServerCatalogLink(
@@ -106,18 +109,24 @@ fun ServerRuntimeScreen(service: ServerConnections, onProviders: (String) -> Uni
             SharedIcon(Icons.Default.Add, stringResource(R.string.common_add))
         } }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            if (testing == null) result?.let { Text(stringResource(it), Modifier.padding(12.dp)) }
+            if (testing == null) result?.let {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(stringResource(it))
+                    resultDetail?.let { detail -> Text(stringResource(R.string.server_connection_error_details, detail)) }
+                }
+            }
             if (matching.isEmpty()) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(stringResource(R.string.server_connection_empty))
             } else FadeGridListContent(isGrid = grid, modifier = Modifier.fillMaxSize()) { gridMode ->
                 FadingLazyVerticalGrid(columns = GridCells.Fixed(if (gridMode) 2 else 1),
                     verticalArrangement = Arrangement.spacedBy(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(matching, key = { it.id }) { profile ->
-                        val status = sshSetups[profile.id]
+                        val setup = sshSetups[profile.id]
+                        val status = setup?.status
                         val settingUp = status == SshSetupStatus.RUNNING
                         val setupMessage = when (status) {
                             SshSetupStatus.RUNNING -> R.string.server_connection_ssh_setup
-                            SshSetupStatus.INSTALL_FAILED -> R.string.server_connection_ssh_setup_failed
+                            SshSetupStatus.SETUP_FAILED -> R.string.server_connection_ssh_setup_failed
                             SshSetupStatus.PAIRING_FAILED -> R.string.server_connection_failed
                             null -> if (profile.isPaired) null else R.string.server_connection_ssh_pending
                         }
@@ -133,6 +142,9 @@ fun ServerRuntimeScreen(service: ServerConnections, onProviders: (String) -> Uni
                                     ?: profile.endpoint
                                 Column { Text(profile.name); Text("$protocol · $endpoint", style = MaterialTheme.typography.bodySmall)
                                     if (setupMessage != null) Text(stringResource(setupMessage), style = MaterialTheme.typography.bodySmall)
+                                    setup?.detail?.takeIf { status != SshSetupStatus.RUNNING }?.let {
+                                        Text(stringResource(R.string.server_connection_error_details, it), style = MaterialTheme.typography.bodySmall)
+                                    }
                                 }
                             }, actions = {
                                 var menu by remember { mutableStateOf(false) }

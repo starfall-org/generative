@@ -70,6 +70,7 @@ internal fun ServerRuntimeEditor(
     onSave: (ServerConnectionDraft) -> Unit,
     error: Int?,
     catalogContent: (@Composable () -> Unit)? = null,
+    errorDetail: String? = null,
 ) {
     val savedOpenCode = profile?.takeIf { it.transport == "opencode" }
     var name by remember(profile?.id) { mutableStateOf(profile?.name.orEmpty()) }
@@ -157,6 +158,7 @@ internal fun ServerRuntimeEditor(
         ) {
             if (error != null) {
                 ErrorContainer(stringResource(error), expandable = false)
+                errorDetail?.let { Text(stringResource(R.string.server_connection_error_details, it)) }
             }
             SettingsCard {
                 if (profile != null) {

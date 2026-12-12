@@ -67,13 +67,14 @@ internal class RemoteMachineConnectionManager(
         )
             ?: error("Could not open an SSH connection.")
         var channel: ChannelExec? = null
+        val errors = ByteArrayOutputStream()
         return try {
             withContext(Dispatchers.IO) {
                 val exec = shared.session.openChannel("exec") as ChannelExec
                 channel = exec
                 exec.setCommand(command)
                 exec.setPty(false)
-                exec.setErrStream(ByteArrayOutputStream())
+                exec.setErrStream(errors)
                 val input = exec.getInputStream()
                 val output = exec.getOutputStream()
                 exec.connect(machine.connectTimeoutSeconds * 1_000)
@@ -81,7 +82,7 @@ internal class RemoteMachineConnectionManager(
                 RemoteExecStream(input, output, onCancelled = { exec.sendSignal("TERM") }) {
                     try { exec.disconnect() }
                     finally { shared.release(disconnectWhenIdle) }
-                }
+                }.also { it.setErrorOutput { errors.toString(Charsets.UTF_8.name()) } }
             }
         } catch (error: Throwable) {
             try { channel?.disconnect() }
@@ -582,6 +583,9 @@ class RemoteExecStream internal constructor(
     private val onClosed: () -> Unit,
 ) : Closeable {
     private val closed = AtomicBoolean(false)
+    @Volatile private var errorOutput: () -> String = { "" }
+    internal fun setErrorOutput(read: () -> String) { errorOutput = read }
+    internal fun errorText(): String = errorOutput().trim()
     internal fun cancel() {
         if (closed.compareAndSet(false, true)) {
             try { runCatching(onCancelled) } finally { onClosed() }

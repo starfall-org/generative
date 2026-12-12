@@ -25,6 +25,7 @@ import org.starfall.generative.database.repositories.ServerConnectionProfile
 import org.starfall.generative.database.repositories.ServerConnectionRepository
 import org.starfall.generative.features.serverconnection.model.ServerConnectionDraft
 import org.starfall.generative.features.serverconnection.model.SshSetupStatus
+import org.starfall.generative.features.serverconnection.model.SshSetupState
 import org.starfall.generative.integrations.generativeserver.GenerativeCliSetupException
 import org.starfall.generative.integrations.generativeserver.RemoteConversationCache
 import org.starfall.generative.integrations.generativeserver.GenerativeServerClient
@@ -64,7 +65,7 @@ class ServerConnections(val repository: ServerConnectionRepository, private val 
     private val providerConfigWrites = Mutex()
     private val sshSetupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val sshSetupLock = Mutex()
-    private val mutableSshSetups = MutableStateFlow<Map<String, SshSetupStatus>>(emptyMap())
+    private val mutableSshSetups = MutableStateFlow<Map<String, SshSetupState>>(emptyMap())
     internal val sshSetups = mutableSshSetups.asStateFlow()
 
     internal suspend fun openCode(id: String): OpenCodeApi {
@@ -270,7 +271,7 @@ class ServerConnections(val repository: ServerConnectionRepository, private val 
     }
 
     internal suspend fun saveConnection(draft: ServerConnectionDraft, profile: ServerConnectionProfile?, repairing: Boolean) {
-        require(profile == null || sshSetups.value[profile.id] != SshSetupStatus.RUNNING)
+        require(profile == null || sshSetups.value[profile.id]?.status != SshSetupStatus.RUNNING)
         val current = profile?.let { requireNotNull(repository.profile(it.id)) }
         val needsCredentials = draft.needsServerCredentials(current, repairing)
         when {
@@ -294,8 +295,8 @@ class ServerConnections(val repository: ServerConnectionRepository, private val 
         val id = current?.id ?: UUID.randomUUID().toString()
         val dataTransport = draft.dataTransport ?: GenerativeServerTransport.STDIO
         synchronized(mutableSshSetups) {
-            require(mutableSshSetups.value[id] != SshSetupStatus.RUNNING) { "SSH setup already running" }
-            mutableSshSetups.update { it + (id to SshSetupStatus.RUNNING) }
+            require(mutableSshSetups.value[id]?.status != SshSetupStatus.RUNNING) { "SSH setup already running" }
+            mutableSshSetups.update { it + (id to SshSetupState(SshSetupStatus.RUNNING)) }
         }
         val saved = CompletableDeferred<Unit>()
         sshSetupScope.launch {
@@ -325,9 +326,9 @@ class ServerConnections(val repository: ServerConnectionRepository, private val 
                 throw cancelled
             } catch (failure: Exception) {
                 if (saved.isCompleted) {
-                    val status = if (failure is GenerativeCliSetupException) SshSetupStatus.INSTALL_FAILED
+                    val status = if (failure is GenerativeCliSetupException) SshSetupStatus.SETUP_FAILED
                         else SshSetupStatus.PAIRING_FAILED
-                    mutableSshSetups.update { it + (id to status) }
+                    mutableSshSetups.update { it + (id to SshSetupState(status, failure.message?.take(1024))) }
                 } else {
                     mutableSshSetups.update { it - id }
                     saved.completeExceptionally(failure)
@@ -419,7 +420,7 @@ class ServerConnections(val repository: ServerConnectionRepository, private val 
         delete(id)
     }
     suspend fun delete(id: String) {
-        require(sshSetups.value[id] != SshSetupStatus.RUNNING)
+        require(sshSetups.value[id]?.status != SshSetupStatus.RUNNING)
         repository.delete(id)
         mutableSshSetups.update { it - id }
         try { cache?.removeProfile(id) } catch (_: Exception) { /* A cache miss cannot undo deletion. */ }
