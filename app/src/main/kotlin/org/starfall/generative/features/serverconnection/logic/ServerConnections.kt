@@ -171,6 +171,20 @@ class ServerConnections(val repository: ServerConnectionRepository, private val 
         }
     }
 
+    internal suspend fun serverProvider(id: String, providerId: String): ModelProvider =
+        withServerSession(id) { exportProvider(providerId) }
+
+    internal suspend fun serverMcp(id: String, serverId: String): McpInfo =
+        withServerSession(id) { exportMcp(serverId) }
+
+    internal suspend fun updateServerProvider(id: String, provider: ModelProvider) {
+        withServerSession(id) { importProvider(provider, update = true) }
+    }
+
+    internal suspend fun updateServerMcp(id: String, server: McpInfo) {
+        withServerSession(id) { importMcp(server, update = true) }
+    }
+
     /** The picker reads public metadata only. Resolve a single credential after selection. */
     internal suspend fun localImportItems(providers: Boolean): List<LocalImportItem> {
         if (!providers) return localMcp?.allServers?.first().orEmpty().map {

@@ -35,4 +35,17 @@ class ServerCatalogMappingTest {
         assertEquals("https://example.com/sse", server.url)
         assertEquals(McpAuthMethod.BEARER_TOKEN, server.auth.method)
     }
+
+    @Test fun exportedProviderDecodesWithCredentials() {
+        val provider = json.decodeFromString(
+            org.starfall.generative.shared.model.provider.ModelProvider.serializer(),
+            """{"id":"p","name":"P","type":"openai","baseUrl":"https://example.com/v1","sortOrder":0,
+            "auth":{"method":"platform_default","value":"secret"},
+            "config":{"maxTokens":4000,"multipleApiKeys":true,"apiKeys":[{"id":"k","label":"L","value":"other"}],
+            "headers":{"X-A":"b"},"modelIds":["m"],"modelConfigs":{"m":{"displayName":"M"}}}}"""
+        )
+        assertEquals("secret", provider.auth.token)
+        assertEquals("other", provider.config.apiKeys.single().value)
+        assertEquals("https://example.com/v1", provider.baseUrl)
+    }
 }

@@ -68,7 +68,13 @@ internal class ServerCatalog(
     }
 
     fun openProvider(provider: ModelProvider, isNew: Boolean) {
-        if (openCode && !isNew) {
+        if (!openCode && !isNew) {
+            mutate(R.string.server_inventory_failed, refresh = false) {
+                val page = operations.openServerProvider(provider.id)
+                providerDrafts[provider.id] = page.provider
+                providerPage = page
+            }
+        } else if (openCode && !isNew) {
             mutate(R.string.server_inventory_failed, refresh = false) {
                 val integrationId = items.firstOrNull { it.id == provider.id }?.integrationId
                 val page = operations.openProvider(provider, integrationId)
@@ -143,7 +149,9 @@ internal class ServerCatalog(
     fun cancelProviderAuthorization() { authorizationJob?.cancel() }
 
     fun openMcp(server: McpInfo, isNew: Boolean) {
-        if (openCode && !isNew && server.id !in mcpDrafts) {
+        if (!openCode && !isNew) {
+            mutate(R.string.server_inventory_failed, refresh = false) { mcpPage = operations.openServerMcp(server.id) }
+        } else if (openCode && !isNew && server.id !in mcpDrafts) {
             mutate(R.string.server_inventory_failed, refresh = false) { mcpPage = operations.openMcp(server) }
         } else {
             mcpPage = ServerCatalogOperations.McpEdit(server, isNew, runtimeDraft = server.id in mcpDrafts)

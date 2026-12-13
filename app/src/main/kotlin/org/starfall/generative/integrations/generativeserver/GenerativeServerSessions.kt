@@ -299,7 +299,7 @@ class GenerativeServerSessions(private val client: GenerativeServerClient) {
     private suspend fun catalogOperations(): List<String> =
         request("capabilities.get").jsonObject["operations"]?.jsonArray.orEmpty().map { it.jsonPrimitive.content }
 
-    suspend fun importProvider(provider: org.starfall.generative.shared.model.provider.ModelProvider) {
+    suspend fun importProvider(provider: org.starfall.generative.shared.model.provider.ModelProvider, update: Boolean = false) {
         val payload = GenerativeServerCodec.json.encodeToJsonElement(
             org.starfall.generative.shared.model.provider.ModelProvider.serializer(), provider).jsonObject
         // Older servers require an explicit label even when Android's serializer omits the default.
@@ -311,20 +311,29 @@ class GenerativeServerSessions(private val client: GenerativeServerClient) {
                 if ("label" in key) key else JsonObject(key + ("label" to JsonPrimitive("")))
             }))
         ))) else payload
-        confirmImport("provider.import", compatible)
+        confirmImport(if (update) "provider.update" else "provider.import", compatible)
     }
 
-    suspend fun importMcp(server: org.starfall.generative.shared.model.McpInfo) {
+    suspend fun importMcp(server: org.starfall.generative.shared.model.McpInfo, update: Boolean = false) {
         val payload = GenerativeServerCodec.json.encodeToJsonElement(
             org.starfall.generative.shared.model.McpInfo.serializer(), server).jsonObject
-        confirmImport("mcp.import", payload)
+        confirmImport(if (update) "mcp.update" else "mcp.import", payload)
     }
 
     private suspend fun confirmImport(operation: String, payload: JsonObject) {
-        if (request(operation, data = payload).jsonObject["imported"]?.jsonPrimitive?.booleanOrNull != true) {
+        if (request(operation, data = payload).jsonObject[if (operation.endsWith(".update")) "updated" else "imported"]?.jsonPrimitive?.booleanOrNull != true) {
             throw GenerativeServerProtocolException("Server did not confirm import")
         }
     }
+
+    // Full records including credentials, for viewing and editing by their owner.
+    internal suspend fun exportProvider(id: String) = GenerativeServerCodec.json.decodeFromString(
+        org.starfall.generative.shared.model.provider.ModelProvider.serializer(),
+        request("provider.export", data = buildJsonObject { put("id", id) }).toString())
+
+    internal suspend fun exportMcp(id: String) = GenerativeServerCodec.json.decodeFromString(
+        org.starfall.generative.shared.model.McpInfo.serializer(),
+        request("mcp.export", data = buildJsonObject { put("id", id) }).toString())
 
     suspend fun mcpCatalog(): List<JsonObject>? = try {
         request("mcp.catalog").jsonArray.map { it.jsonObject }

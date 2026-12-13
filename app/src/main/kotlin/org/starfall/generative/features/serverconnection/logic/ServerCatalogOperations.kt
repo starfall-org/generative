@@ -41,6 +41,11 @@ internal class ServerCatalogOperations(
 
     internal data class McpSave(val draft: McpInfo?, val reloaded: Boolean = true)
 
+    suspend fun openServerProvider(id: String) =
+        ProviderEdit(service.serverProvider(connectionId, id), isNew = false)
+
+    suspend fun openServerMcp(id: String) = McpEdit(service.serverMcp(connectionId, id), isNew = false)
+
     suspend fun openProvider(provider: ModelProvider, integrationId: String?): ProviderEdit {
         if (integrationId != null) {
             val authorization = OpenCodeProviderAuthorization.load(service, connectionId, integrationId)
@@ -56,6 +61,10 @@ internal class ServerCatalogOperations(
             return ProviderSave(closeEditor = false)
         }
 
+        if (!openCode && !edit.isNew) {
+            service.updateServerProvider(connectionId, draft)
+            return ProviderSave(closeEditor = false, updateDraft = true)
+        }
         if (!openCode) {
             service.saveImportedProvider(connectionId, draft)
             return ProviderSave(closeEditor = true)
@@ -95,6 +104,10 @@ internal class ServerCatalogOperations(
     }
 
     suspend fun saveMcp(edit: McpEdit, draft: McpInfo): McpSave {
+        if (!openCode && !edit.isNew) {
+            service.updateServerMcp(connectionId, draft)
+            return McpSave(draft = null)
+        }
         if (!openCode) {
             service.saveImportedMcp(connectionId, draft)
             return McpSave(draft)
