@@ -42,10 +42,8 @@ import org.starfall.generative.shared.model.AgentSkill
 import org.starfall.generative.shared.model.InstructionLibrary
 import org.starfall.generative.shared.model.McpInfo
 import org.starfall.generative.shared.model.SavedInstruction
-import org.starfall.generative.shared.model.SpeechService
 import org.starfall.generative.shared.model.SystemToolConfig
 import org.starfall.generative.shared.model.ToolSettings
-import org.starfall.generative.shared.model.VoiceService
 import org.starfall.generative.shared.model.defaultAgentSkills
 import org.starfall.generative.shared.model.isValidAgentSkillName
 import java.util.UUID
@@ -78,12 +76,6 @@ fun ChatOptionsScreen(
     mcpServers: List<McpInfo> = emptyList(),
     onSetWebSearchProvider: (String?) -> Unit = {},
     onSetWebSearchEnabled: (Boolean) -> Unit = {},
-    speechServices: List<SpeechService> = emptyList(),
-    selectedSpeechServiceId: String? = null,
-    onSetTtsProvider: (String) -> Unit = {},
-    availableVoiceServices: List<VoiceService> = emptyList(),
-    systemVoiceEngines: Map<String, String> = emptyMap(),
-    onSetSttService: (String) -> Unit = {},
     appPreferences: AppPreferences = AppPreferences(),
     onAutoSummaryEnabledChange: (Boolean) -> Unit = {},
     onSummarySuggestionEnabledChange: (Boolean) -> Unit = {},
@@ -402,23 +394,6 @@ fun ChatOptionsScreen(
                                         settings = settings,
                                         onProviderChange = onSetWebSearchProvider,
                                         onEnabledChange = onSetWebSearchEnabled
-                                    )
-                                }
-                                item {
-                                    TtsProviderSettings(
-                                        speechServices = speechServices,
-                                        providers = providers,
-                                        selectedSpeechServiceId = selectedSpeechServiceId,
-                                        onProviderChange = onSetTtsProvider
-                                    )
-                                }
-                                item {
-                                    SttServiceSettings(
-                                        services = availableVoiceServices,
-                                        providers = providers,
-                                        systemEngines = systemVoiceEngines,
-                                        selectedServiceId = appPreferences.selectedVoiceServiceId,
-                                        onServiceChange = onSetSttService
                                     )
                                 }
                             }

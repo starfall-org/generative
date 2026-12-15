@@ -16,6 +16,7 @@ import java.util.UUID
 import kotlinx.coroutines.launch
 import org.starfall.generative.database.preferences.AppPreferencesRepository
 import org.starfall.generative.database.repositories.VoiceRepository
+import org.starfall.generative.features.accessibility.ui.AccessibilityConfigurationScreen
 import org.starfall.generative.features.chatoptions.ui.ChatOptionsScreen
 import org.starfall.generative.features.home.chat.logic.ChatViewModel
 import org.starfall.generative.features.providers.shared.logic.ConfigurationViewModel
@@ -122,10 +123,6 @@ internal fun RetainedNavGraphBuilder.toolScreens(
             navArgument("instructionId") { type = NavType.StringType; defaultValue = "" }
         )
     ) { chatOptionsEntry ->
-        val voiceServices by voiceRepository.allServices.collectAsStateWithLifecycle(emptyList())
-        val availableVoiceServices = voiceServices.filter { voiceRecognition.target(it, providers) != null }
-        val systemVoiceEngines = remember(voiceRecognition) { voiceRecognition.systemEngines() }
-        val scope = rememberCoroutineScope()
         ChatOptionsScreen(
             initialTab = chatOptionsEntry.arguments?.getString("tab") ?: "helpers",
             initialInstructionId = chatOptionsEntry.arguments?.getString("instructionId").orEmpty(),
@@ -138,14 +135,6 @@ internal fun RetainedNavGraphBuilder.toolScreens(
             mcpServers = mcpServers,
             onSetWebSearchProvider = viewModel::setWebSearchProvider,
             onSetWebSearchEnabled = viewModel::setWebSearchEnabled,
-            speechServices = speechServices,
-            selectedSpeechServiceId = appPrefs.selectedSpeechServiceId,
-            onSetTtsProvider = { viewModel.selectSpeechService(it) },
-            availableVoiceServices = availableVoiceServices,
-            systemVoiceEngines = systemVoiceEngines,
-            onSetSttService = { id ->
-                scope.launch(LocalWriteErrors.handler) { voicePreferences.setSelectedVoiceServiceId(id) }
-            },
             appPreferences = appPrefs,
             onAutoSummaryEnabledChange = settingsViewModel::setAutoSummaryEnabled,
             onSummarySuggestionEnabledChange = settingsViewModel::setSummarySuggestionEnabled,
@@ -165,6 +154,25 @@ internal fun RetainedNavGraphBuilder.toolScreens(
                 navController.navigate(
                     "providers/edit/${Uri.encode(providerId)}?modelId=${Uri.encode(modelId)}"
                 ) { launchSingleTop = true }
+            },
+            onBack = { navController.popBackStack() }
+        )
+    }
+    composable(AppDestination.ACCESSIBILITY_CONFIGURATION.route) {
+        val voiceServices by voiceRepository.allServices.collectAsStateWithLifecycle(emptyList())
+        val availableVoiceServices = voiceServices.filter { voiceRecognition.target(it, providers) != null }
+        val systemVoiceEngines = remember(voiceRecognition) { voiceRecognition.systemEngines() }
+        val scope = rememberCoroutineScope()
+        AccessibilityConfigurationScreen(
+            providers = providers,
+            speechServices = speechServices,
+            selectedSpeechServiceId = appPrefs.selectedSpeechServiceId,
+            onSetTtsProvider = { viewModel.selectSpeechService(it) },
+            availableVoiceServices = availableVoiceServices,
+            systemVoiceEngines = systemVoiceEngines,
+            selectedVoiceServiceId = appPrefs.selectedVoiceServiceId,
+            onSetSttService = { id ->
+                scope.launch(LocalWriteErrors.handler) { voicePreferences.setSelectedVoiceServiceId(id) }
             },
             onBack = { navController.popBackStack() }
         )

@@ -133,8 +133,7 @@ internal fun RemoteTextField(
     minLines: Int = 1,
     maxLines: Int = if (minLines > 1) 20 else 1,
     singleLine: Boolean = minLines == 1,
-    font: FontFamily? = null,
-    privateImeInput: Boolean = false
+    font: FontFamily? = null
 ) {
     OutlinedTextField(
         value = value,
@@ -146,7 +145,6 @@ internal fun RemoteTextField(
         visualTransformation = visual,
         trailingIcon = trailingIcon,
         keyboardOptions = keyboardOptions,
-        privateImeInput = privateImeInput,
         minLines = minLines,
         maxLines = maxLines,
         singleLine = singleLine,

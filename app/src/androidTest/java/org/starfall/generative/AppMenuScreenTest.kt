@@ -81,7 +81,7 @@ class AppMenuScreenTest {
                         onNavigateToToolsEditor = { destinations.add("Feature Tools") },
                         onNavigateToProviders = { destinations.add("Model Providers") },
                         onNavigateToMcp = { destinations.add("MCP Connectors") },
-                        onNavigateToSpeech = { destinations.add("Speech Services") },
+                        onNavigateToAccessibility = { destinations.add("Accessibility") },
                         onNavigateToRemoteMachines = { destinations.add("Remote SSH") },
                         onNavigateToStorage = { destinations.add("Media Storage") },
                         onNavigateToAppSettings = {
@@ -170,7 +170,7 @@ class AppMenuScreenTest {
         val items = listOf(
             R.string.chat_configuration to "Chat Configuration",
             R.string.model_providers to "Model Providers",
-            R.string.speech_synthesis_services to "Speech Services",
+            R.string.app_menu_accessibility to "Accessibility",
             R.string.built_in_tools to "Feature Tools",
             R.string.mcp to "MCP Connectors",
             R.string.remote_ssh to "Remote SSH",

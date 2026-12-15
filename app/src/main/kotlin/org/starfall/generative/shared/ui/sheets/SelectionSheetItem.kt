@@ -1,4 +1,4 @@
-package org.starfall.generative.features.chatoptions.ui
+package org.starfall.generative.shared.ui.sheets
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -18,11 +18,10 @@ import org.starfall.generative.shared.ui.icons.Icons
 import org.starfall.generative.shared.ui.icons.SharedIcon
 import org.starfall.generative.shared.ui.layout.prominentContainerBorder
 import org.starfall.generative.shared.ui.layout.prominentContainerColor
-import org.starfall.generative.shared.ui.sheets.ItemListSheetItem
 
-/** A styled ItemCard entry for Chat Options selection sheets. */
+/** A styled ItemCard entry for single-selection sheets. */
 @Composable
-internal fun <T> chatOptionSelectionItem(
+internal fun <T> selectionSheetItem(
     key: Any,
     value: T,
     title: String,

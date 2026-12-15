@@ -96,7 +96,6 @@ internal class OpenCodeAuthorizationUi(private val authorization: OpenCodeProvid
             label = { Text(stringResource(R.string.server_provider_form_answer)) },
             isError = !isReady(kind),
             keyboardOptions = LiteralKeyboardOptions,
-            privateImeInput = true,
         )
     }
 
@@ -120,7 +119,6 @@ internal class OpenCodeAuthorizationUi(private val authorization: OpenCodeProvid
                 label = { Text(stringResource(R.string.server_provider_auth_code)) },
                 singleLine = true,
                 keyboardOptions = LiteralKeyboardOptions,
-                privateImeInput = true,
             )
             Button(enabled = code.isNotBlank(), onClick = { request.result.complete(code.trim()) }) {
                 Text(stringResource(R.string.server_provider_submit_code))

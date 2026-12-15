@@ -75,7 +75,7 @@ internal fun HttpRequestTemplateField(
                     color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
             }
         ) { completionModifier ->
-            WithLiteralInputPolicy(LiteralKeyboardOptions, privateImeInput = headers) {
+            WithLiteralInputPolicy(LiteralKeyboardOptions) {
                 OutlinedTextField(value = field, onValueChange = {
                     field = it.copy(composition = null)
                     onChange(it.text)

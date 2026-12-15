@@ -112,13 +112,12 @@ internal fun ProviderProxyDialog(
                     OutlinedTextField(fields.username, { update(fields.copy(username = it)) },
                         label = { Text(stringResource(R.string.provider_proxy_username)) },
                         modifier = Modifier.fillMaxWidth().testTag("provider-proxy-username"),
-                        singleLine = true, keyboardOptions = LiteralKeyboardOptions, privateImeInput = true)
+                        singleLine = true, keyboardOptions = LiteralKeyboardOptions)
                     OutlinedTextField(fields.password, { update(fields.copy(password = it)) },
                         label = { Text(stringResource(R.string.provider_proxy_password)) },
                         modifier = Modifier.fillMaxWidth().testTag("provider-proxy-password"),
                         singleLine = true, visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = LiteralKeyboardOptions,
-                        privateImeInput = true)
+                        keyboardOptions = LiteralKeyboardOptions)
                 }
             }
         },

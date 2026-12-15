@@ -1,4 +1,4 @@
-package org.starfall.generative.features.chatoptions.ui
+package org.starfall.generative.features.accessibility.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box

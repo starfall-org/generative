@@ -79,8 +79,7 @@ fun AppMenuScreen(
     onNavigateToProviders: () -> Unit = {},
     onNavigateToMcp: () -> Unit = {},
     onNavigateToCustomHttpTools: () -> Unit = {},
-    onNavigateToSpeech: () -> Unit = {},
-    onNavigateToVoice: () -> Unit = {},
+    onNavigateToAccessibility: () -> Unit = {},
     onNavigateToRemoteMachines: () -> Unit = {},
     onNavigateToServerRuntime: () -> Unit = {},
     onNavigateToStorage: () -> Unit = {},
@@ -179,13 +178,9 @@ fun AppMenuScreen(
                         FeatureButton(stringResource(R.string.model_providers), FluentUi.Regular.Cloud,
                             onNavigateToProviders, modifier, shape, "providers")
                     },
-                    ComponentGroupSlot("speech") { modifier, shape ->
-                        FeatureButton(stringResource(R.string.speech_synthesis_services), FluentUi.Regular.Speaker2,
-                            onNavigateToSpeech, modifier, shape, "speech")
-                    },
-                    ComponentGroupSlot("voice") { modifier, shape ->
-                        FeatureButton(stringResource(R.string.voice_services), FluentUi.Regular.PersonVoice,
-                            onNavigateToVoice, modifier, shape, "voice")
+                    ComponentGroupSlot("accessibility") { modifier, shape ->
+                        FeatureButton(stringResource(R.string.app_menu_accessibility), FluentUi.Regular.Person,
+                            onNavigateToAccessibility, modifier, shape, "accessibility")
                     },
                     ComponentGroupSlot("mcp") { modifier, shape ->
                         FeatureButton(stringResource(R.string.mcp), Icons.Outlined.Mcp,
@@ -266,7 +261,7 @@ fun AppMenuScreen(
 }
 
 @Composable
-private fun FeatureButton(
+internal fun FeatureButton(
     title: String,
     icon: ImageVector,
     onClick: () -> Unit,

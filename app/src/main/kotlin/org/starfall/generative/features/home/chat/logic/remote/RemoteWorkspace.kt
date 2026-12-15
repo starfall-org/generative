@@ -33,6 +33,7 @@ import org.starfall.generative.integrations.generativeserver.RemoteCacheScope
 import org.starfall.generative.integrations.generativeserver.RemoteConversationCache
 import org.starfall.generative.integrations.generativeserver.*
 import org.starfall.generative.shared.model.ChatRole
+import org.starfall.generative.shared.model.Conversation
 import org.starfall.generative.shared.model.provider.ModelProvider
 
 class RemoteWorkspace(private val sessionFactory: suspend (String) -> GenerativeServerSessions, private val scope: CoroutineScope,
@@ -615,6 +616,50 @@ class RemoteWorkspace(private val sessionFactory: suspend (String) -> Generative
         }
         return true
     }
+    /**
+     * Branch-reset resend: drop the user message and everything after it, then run its text again.
+     * The server only appends a new user turn to a run, so a retry must remove the old turn first.
+     * Messages with attachments are not replayed because the server cannot reattach them.
+     */
+    fun resend(messageId: String): Boolean {
+        val current = mutable.value
+        val message = current.conversation?.messages?.firstOrNull { it.id == messageId } ?: return false
+        if (message.role != ChatRole.USER || message.isQueued || message.content.isBlank() || message.files.isNotEmpty()) return false
+        if (!current.enabled || current.busy || current.running || current.connectionFailure != null) return false
+        // A failed run leaves `error` set; retrying is exactly how it is meant to be cleared.
+        if (current.error) mutable.update { it.copy(error = false) }
+        val text = message.content
+        openCode?.let { workspace -> scope.launch { workspace.send(text, emptyList()) }; return true }
+        val sessionId = current.snapshot?.sessionId ?: return false
+        if (!mutable.value.canSubmit) return false
+        scope.launch {
+            val reset = change(sessionId) { snap -> resetRemoteConversationAt(snap.conversation, messageId) } ?: return@launch
+            reset.join()
+            if (mutable.value.actionFailure == null) send(text, emptyList())
+        }
+        return true
+    }
+    /** Regenerate (or retry after an error) by resending the user message that precedes [messageId]. */
+    fun regenerate(messageId: String): Boolean {
+        val messages = mutable.value.conversation?.messages ?: return false
+        val index = messages.indexOfFirst { it.id == messageId && it.role == ChatRole.MODEL }
+        if (index < 0) return false
+        val user = messages.subList(0, index).lastOrNull { it.role == ChatRole.USER && !it.isQueued } ?: return false
+        return resend(user.id)
+    }
+    fun switchVersion(messageId: String, versionIndex: Int) =
+        changeConversation { it.withActiveVersion(messageId, versionIndex) }
+    fun deleteMessageVersion(messageId: String) = changeConversation { it.withoutActiveVersion(messageId) }
+    fun deleteAssistantBlock(messageId: String, blockNumber: Int) =
+        changeConversation { it.withoutAssistantBlock(messageId, blockNumber, System.currentTimeMillis()) }
+    fun setReasoningEffort(effort: String?) {
+        val snapshot = mutable.value.snapshot ?: return
+        change(snapshot.sessionId) { snap -> editRemoteReasoningEffort(snap.conversation, effort) }
+    }
+    private fun changeConversation(transform: (Conversation) -> Conversation) {
+        val snapshot = mutable.value.snapshot ?: return
+        change(snapshot.sessionId) { snap -> editRemoteConversation(snap.conversation, transform) }
+    }
     fun deleteMessage(id: String) {
         val snapshot = mutable.value.snapshot ?: return
         if (mutable.value.running || mutable.value.busy) return
@@ -625,13 +670,13 @@ class RemoteWorkspace(private val sessionFactory: suspend (String) -> Generative
     private fun expectedRevision(id: String): Long? = mutable.value.let { state ->
         if (state.snapshot?.sessionId == id) state.snapshot.revision else state.revisions[id]
     }
-    private fun change(id: String, transform: (ServerSnapshot) -> JsonObject) {
-        val api = sessions ?: return
-        if (mutable.value.busy || mutable.value.running) return
-        val epoch = generation; val expected = expectedRevision(id) ?: return
+    private fun change(id: String, transform: (ServerSnapshot) -> JsonObject): Job? {
+        val api = sessions ?: return null
+        if (mutable.value.busy || mutable.value.running) return null
+        val epoch = generation; val expected = expectedRevision(id) ?: return null
         val owner = activeCacheScope
         mutable.update { it.copy(busy = true, actionFailure = null, providerDiagnostic = null) }
-        launchConnected(api) {
+        return launchConnected(api) {
             try {
                 val snap = api.open(id, workspaceCache.cached(id, owner))
                 if (snap.revision != expected) throw GenerativeServerRpcException(RpcError("revision_conflict", "Conversation changed on the server"))

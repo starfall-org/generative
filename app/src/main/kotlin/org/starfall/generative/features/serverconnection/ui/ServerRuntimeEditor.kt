@@ -409,7 +409,6 @@ private fun ServerLiteralField(
         label = { Text(stringResource(label)) },
         singleLine = true,
         keyboardOptions = keyboardOptions,
-        privateImeInput = secret,
         visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
         isError = isError,
         supportingText = supportingText,

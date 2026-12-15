@@ -1,4 +1,4 @@
-package org.starfall.generative.features.chatoptions.ui
+package org.starfall.generative.features.accessibility.ui
 
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -16,6 +16,7 @@ import org.starfall.generative.shared.subfeatures.icons.ui.EntityIcon
 import org.starfall.generative.shared.subfeatures.icons.ui.providerInitials
 import org.starfall.generative.shared.ui.icons.FluentUi
 import org.starfall.generative.shared.ui.sheets.ItemListSheet
+import org.starfall.generative.shared.ui.sheets.selectionSheetItem
 
 /** Selects the saved speech service used when reading messages aloud. */
 @Composable
@@ -65,7 +66,7 @@ internal fun TtsProviderSettings(
                 val detail = service.modelId?.let {
                     stringResource(R.string.speech_card_model_voice_line, it, voice)
                 } ?: stringResource(R.string.speech_card_voice_line, voice)
-                chatOptionSelectionItem(
+                selectionSheetItem(
                     key = service.id,
                     value = service,
                     title = service.name,

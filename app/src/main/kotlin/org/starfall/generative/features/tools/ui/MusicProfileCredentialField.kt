@@ -30,6 +30,5 @@ internal fun MusicProfileCredentialField(profileId: String, encrypted: String, o
         } } else null,
         visualTransformation = ApiKeyMask, singleLine = true,
         keyboardOptions = LiteralKeyboardOptions,
-        privateImeInput = true,
         modifier = Modifier.fillMaxWidth())
 }

@@ -641,6 +641,8 @@
     <string translatable="false" name="remote_ssh">Remote SSH</string>
     <string name="media_management">Media management</string>
     <string name="icons_management">Icons management</string>
+    <string name="app_menu_accessibility">Accessibility</string>
+    <string name="accessibility_configuration">Accessibility Configuration</string>
     <string name="app_menu_settings">Settings</string>
     <string name="app_menu_data">Data</string>
     <string name="app_menu_about">About</string>

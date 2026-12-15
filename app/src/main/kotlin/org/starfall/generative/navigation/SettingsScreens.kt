@@ -12,6 +12,7 @@ import org.starfall.generative.R
 import org.starfall.generative.features.about.ui.AboutScreen
 import org.starfall.generative.features.customization.ui.CustomizationScreen
 import org.starfall.generative.features.icons.ui.IconsScreen
+import org.starfall.generative.features.menu.ui.AccessibilityMenuScreen
 import org.starfall.generative.features.menu.ui.AppMenuScreen
 import org.starfall.generative.features.providers.list.ui.ProvidersDemoScreen
 import org.starfall.generative.features.settings.logic.SettingsViewModel
@@ -57,8 +58,7 @@ internal fun RetainedNavGraphBuilder.settingsScreens(
             onNavigateToProviders = { openConfiguration(AppDestination.PROVIDERS) },
             onNavigateToMcp = { openConfiguration(AppDestination.MCP) },
             onNavigateToCustomHttpTools = { openConfiguration(AppDestination.CUSTOM_HTTP_TOOLS) },
-            onNavigateToSpeech = { openConfiguration(AppDestination.SPEECH) },
-            onNavigateToVoice = { openConfiguration(AppDestination.VOICE) },
+            onNavigateToAccessibility = { openConfiguration(AppDestination.ACCESSIBILITY) },
             onNavigateToRemoteMachines = { openConfiguration(AppDestination.REMOTE_MACHINES) },
             onNavigateToServerRuntime = { openConfiguration(AppDestination.SERVER_RUNTIME) },
             onNavigateToStorage = { openConfiguration(AppDestination.STORAGE) },
@@ -67,6 +67,15 @@ internal fun RetainedNavGraphBuilder.settingsScreens(
             onNavigateToAppData = { openConfiguration(AppDestination.APP_DATA) },
             onNavigateToAbout = { openConfiguration(AppDestination.ABOUT) },
             onNavigateToChat = { showChat() }
+        )
+    }
+
+    composable(AppDestination.ACCESSIBILITY.route) {
+        AccessibilityMenuScreen(
+            onBack = { navController.popBackStack() },
+            onNavigateToSpeech = { openConfiguration(AppDestination.SPEECH) },
+            onNavigateToVoice = { openConfiguration(AppDestination.VOICE) },
+            onNavigateToConfiguration = { openConfiguration(AppDestination.ACCESSIBILITY_CONFIGURATION) }
         )
     }
 

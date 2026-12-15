@@ -68,6 +68,8 @@ enum class AppDestination(val route: String) {
     CUSTOM_HTTP_TOOLS("custom_http_tools"),
     SPEECH("speech"),
     VOICE("voice"),
+    ACCESSIBILITY("accessibility"),
+    ACCESSIBILITY_CONFIGURATION("accessibility_configuration"),
     FEATURES("features"),
     CUSTOMIZATION("user_profile"),
     CHAT_OPTIONS("chat_options"),
@@ -136,7 +138,6 @@ internal fun AppNavigation(
     val selectedIdentity = runtimeBinding.selectedIdentity
     val remoteIdentityReady = runtimeBinding.identityReady
     val connecting = runtimeBinding.connecting
-    fun unsupportedRemote() { Toast.makeText(context, R.string.server_remote_unsupported, Toast.LENGTH_SHORT).show() }
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val chatOnTop = navBackStackEntry?.destination?.route?.let { it == AppDestination.CHAT.route } ?: true
@@ -158,14 +159,15 @@ internal fun AppNavigation(
 
     fun startNewChat() {
         voiceCoordinator.exit()
-        if (remote.restoring || (remoteActive && !remoteIdentityReady)) { unsupportedRemote(); return }
+        if (remote.restoring || (remoteActive && !remoteIdentityReady)) return
         if (remoteActive) remoteWorkspace.newChat() else viewModel.startNewChat()
         navigate(AppDestination.CHAT)
     }
 
     fun startTemporaryChat() {
         voiceCoordinator.exit()
-        if (remoteActive) { unsupportedRemote(); return }
+        // A temporary chat is never stored, so it only exists on this device.
+        if (remoteActive) remoteWorkspace.disable()
         viewModel.startTemporaryChat()
         navigate(AppDestination.CHAT)
     }
@@ -334,7 +336,7 @@ internal fun AppNavigation(
     HandleAppEntryRequests(
         pendingAppDeepLink, onAppDeepLinkHandled, pendingExternalShare, onExternalShareHandled, remoteActive,
         viewModel, configurationViewModel, toolFiles, retainedChats,
-        onResetMcpEditor = { mcpDraft.value = null }, navigate = ::navigate, unsupportedRemote = ::unsupportedRemote,
+        onResetMcpEditor = { mcpDraft.value = null }, navigate = ::navigate, remoteWorkspace = remoteWorkspace,
     )
 
     CompositionLocalProvider(
@@ -418,12 +420,17 @@ internal fun AppNavigation(
                                         currentConversationId = if (remoteActive) (remote.loadingConversationId ?: remote.conversation?.id).takeIf { remoteIdentityReady } else currentConvId,
                                         isOpen = visibleDrawer.isOpen,
                                         generatingConversationIds = if (remoteActive) emptySet() else generatingConversationIds,
-                                        organization = if (remoteActive) org.starfall.generative.shared.model.SidebarOrganization() else appPrefs.chatRelations.sidebar,
+                                        organization = appPrefs.chatRelations.sidebar,
                                         backgroundImage = appPrefs.userProfile.drawerBackground,
                                         backgroundTransparency = appPrefs.userProfile.drawerTransparency,
-                                        onUpdateOrganization = { update -> if (remoteActive) unsupportedRemote() else settingsViewModel.updateSidebar(update) },
+                                        onUpdateOrganization = { update -> settingsViewModel.updateSidebar(update) },
                                         onDeleteConversations = { ids ->
-                                            if (remoteActive) { if (remoteIdentityReady) ids.forEach(remoteWorkspace::delete) else unsupportedRemote() } else {
+                                            if (remoteActive) {
+                                                if (remoteIdentityReady) {
+                                                    ids.forEach(remoteWorkspace::delete)
+                                                    settingsViewModel.updateSidebar { it.removeChats(ids) }
+                                                }
+                                            } else {
                                                 viewModel.deleteConversations(ids, chatAttachments.attachments.value)
                                                 retainedChats.discard(ids)
                                             }
@@ -432,7 +439,7 @@ internal fun AppNavigation(
                                             voiceCoordinator.exit()
                                             navigate(AppDestination.CHAT)
                                             if (remoteActive) {
-                                                if (remoteIdentityReady) remoteWorkspace.select(item.id) else unsupportedRemote()
+                                                if (remoteIdentityReady) remoteWorkspace.select(item.id)
                                             } else {
                                                 // Let the drawer settle before composing a local history.
                                                 coroutineScope.launch {
@@ -448,12 +455,17 @@ internal fun AppNavigation(
                                             startNewChat()
                                         },
                                         onRenameConversation = { id, newTitle ->
-                                            if (remoteActive) { if (remoteIdentityReady) remoteWorkspace.rename(id, newTitle) else unsupportedRemote() }
+                                            if (remoteActive) { if (remoteIdentityReady) remoteWorkspace.rename(id, newTitle) }
                                             else viewModel.renameConversation(id, newTitle)
                                         },
                                         onSuggestConversationTitle = if (remoteActive) null else viewModel::suggestConversationTitle,
                                         onDeleteConversation = {
-                                            if (remoteActive) { if (remoteIdentityReady) remoteWorkspace.delete(it) else unsupportedRemote() } else {
+                                            if (remoteActive) {
+                                                if (remoteIdentityReady) {
+                                                    remoteWorkspace.delete(it)
+                                                    settingsViewModel.updateSidebar { org -> org.removeChats(setOf(it)) }
+                                                }
+                                            } else {
                                                 viewModel.deleteConversations(setOf(it), chatAttachments.attachments.value)
                                                 retainedChats.discard(setOf(it))
                                             }
@@ -543,7 +555,27 @@ internal fun AppNavigation(
                     val active = pageActive && visible
                     val backend = if (remotePage) {
                         remoteChatBackend(remote, selectedServer, remoteIdentityReady, connecting, active,
-                            providerGroups, appPrefs, chatPage?.id, remoteWorkspace, ::unsupportedRemote)
+                            providerGroups, appPrefs, chatPage?.id, remoteWorkspace,
+                            localModelActions = remember(configurationViewModel, navController) {
+                                RemoteLocalModelActions(
+                                    setThinkingPassback = configurationViewModel::setThinkingPassback,
+                                    setModelReasoningEffort = configurationViewModel::setModelReasoningEffort,
+                                    setModelTools = configurationViewModel::setModelTools,
+                                    editModel = { providerId, modelId ->
+                                        navController.navigate("providers/edit/${Uri.encode(providerId)}?modelId=${Uri.encode(modelId)}&returnToChat=true") {
+                                            launchSingleTop = true
+                                        }
+                                    },
+                                    editProvider = { providerId ->
+                                        navController.navigate("providers/edit/${Uri.encode(providerId)}?returnToChat=true") { launchSingleTop = true }
+                                    },
+                                )
+                            },
+                            speakingMessageId = speakingMessageId.takeIf { active },
+                            onReadMessage = { messageId, text ->
+                                voiceCoordinator.exit()
+                                viewModel.speakText(text, messageId)
+                            })
                     } else {
                         ChatBackend(
                             loadingConversationId = loadingConversationId.takeIf { active },

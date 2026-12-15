@@ -76,7 +76,6 @@ internal fun ProviderApiKeysDialog(
                     singleLine = true, modifier = Modifier.fillMaxWidth().testTag("provider_api_key_label"))
                 OutlinedTextField(value, { value = it; error = null }, label = { Text(stringResource(R.string.provider_api_key_value)) },
                     keyboardOptions = LiteralKeyboardOptions,
-                    privateImeInput = true,
                     visualTransformation = if (revealed) VisualTransformation.None else ApiKeyMask,
                     trailingIcon = { IconButton(onClick = { revealed = !revealed }) {
                         SharedIcon(if (revealed) Icons.Outlined.Visibility else Icons.Outlined.VisibilityOff,

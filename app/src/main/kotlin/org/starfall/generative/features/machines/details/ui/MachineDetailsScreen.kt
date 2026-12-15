@@ -340,7 +340,6 @@ internal fun MachineDetailsScreen(
                         label = stringResource(R.string.remote_server_password),
                         visual = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
                         keyboardOptions = LiteralKeyboardOptions,
-                        privateImeInput = true,
                         trailingIcon = {
                             IconButton(onClick = { showPassword = !showPassword }) {
                                 SharedIcon(
@@ -409,8 +408,7 @@ internal fun MachineDetailsScreen(
                     RemoteTextField(
                         passphrase, { passphrase = it }, stringResource(R.string.remote_server_key_passphrase),
                         visual = PasswordVisualTransformation(),
-                        keyboardOptions = LiteralKeyboardOptions,
-                        privateImeInput = true
+                        keyboardOptions = LiteralKeyboardOptions
                     )
                 }
                 RemoteListRow(

@@ -14,8 +14,6 @@ import org.starfall.generative.features.chatoptions.ui.ChatOptionsScreen
 import org.starfall.generative.features.tools.ui.ToolsEditor
 import org.starfall.generative.shared.model.InstructionLibrary
 import org.starfall.generative.shared.model.McpInfo
-import org.starfall.generative.shared.model.SpeechEngine
-import org.starfall.generative.shared.model.SpeechService
 import org.starfall.generative.shared.model.ToolSettings
 import org.starfall.generative.shared.ui.RuntimeAppLocale
 
@@ -40,8 +38,8 @@ class ChatOptionsAndToolsEditorTest {
         compose.onNodeWithText("Instructions").assertIsDisplayed()
         compose.onNodeWithText("Conversation helpers").assertIsDisplayed()
         compose.onNodeWithText("Web Search Service").assertIsDisplayed()
-        compose.onNodeWithTag("chat-options-list").performScrollToIndex(4)
-        compose.onNodeWithText("TTS Service").assertIsDisplayed()
+        compose.onNodeWithText("TTS Service").assertDoesNotExist()
+        compose.onNodeWithText("STT Service").assertDoesNotExist()
         compose.onNodeWithText("Image Generation").assertDoesNotExist()
         compose.onNodeWithText("Send File").assertDoesNotExist()
 
@@ -124,40 +122,6 @@ class ChatOptionsAndToolsEditorTest {
     }
 
     @Test
-    fun ttsServiceSheetShowsFullCardsAndSelectsService() {
-        var selectedId: String? = null
-        compose.setScreenContent {
-            TestTheme {
-                ChatOptionsScreen(
-                    providers = emptyList(),
-                    settings = ToolSettings(),
-                    speechServices = listOf(
-                        SpeechService("system", "System Voice"),
-                        SpeechService(
-                            id = "cloud", name = "Studio Voice",
-                            engine = SpeechEngine.ELEVENLABS,
-                            modelId = "eleven-v3", voice = "Rachel"
-                        )
-                    ),
-                    selectedSpeechServiceId = "system",
-                    onSetTtsProvider = { selectedId = it },
-                    onSave = { _, _ -> },
-                    onBack = {}
-                )
-            }
-        }
-
-        compose.onNodeWithTag("chat-options-list").performScrollToIndex(4)
-        compose.onNodeWithText("System Voice").performClick()
-        compose.onNodeWithTag("tts-service-option-cloud").assertIsDisplayed()
-        compose.onNodeWithText("ElevenLabs").assertIsDisplayed()
-        compose.onNodeWithText("Model: eleven-v3 · Voice: Rachel").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithTag("tts-service-option-cloud").performClick()
-        compose.runOnIdle { assertEquals("cloud", selectedId) }
-        compose.onNodeWithTag("tts-service-option-cloud").assertDoesNotExist()
-    }
-
-    @Test
     fun webSearchSheetShowsMcpCardsAndPreservesNoneOption() {
         var selectedId: String? = "first"
         var callbacks = 0
@@ -193,30 +157,6 @@ class ChatOptionsAndToolsEditorTest {
             assertEquals(null, selectedId)
             assertEquals(2, callbacks)
         }
-    }
-
-    @Test
-    fun chatOptionsOptionsTabCanChooseTtsProvider() {
-        var selectedId: String? = null
-        compose.setScreenContent {
-            TestTheme {
-                ChatOptionsScreen(
-                    providers = emptyList(),
-                    settings = ToolSettings(),
-                    speechServices = listOf(SpeechService("voice", "Voice")),
-                    onSetTtsProvider = { selectedId = it },
-                    onSave = { _, _ -> },
-                    onBack = {}
-                )
-            }
-        }
-
-        compose.onNodeWithTag("chat-options-list").performScrollToIndex(4)
-        compose.onNodeWithText("TTS Service").assertIsDisplayed()
-        compose.onNodeWithText("Voice").performClick()
-        compose.onAllNodesWithText("Voice").assertCountEquals(2)
-        compose.onAllNodesWithText("Voice")[1].performClick()
-        compose.runOnIdle { assertEquals("voice", selectedId) }
     }
 }
 

@@ -986,6 +986,8 @@
     <string name="built_in_tools">Công cụ tích hợp</string>
     <string name="media_management">Quản lý media</string>
     <string name="icons_management">Quản lý biểu tượng</string>
+    <string name="app_menu_accessibility">Trợ năng</string>
+    <string name="accessibility_configuration">Cấu hình Trợ năng</string>
     <string name="app_menu_settings">Cài đặt</string>
     <string name="app_menu_data">Dữ liệu</string>
     <string name="app_menu_about">Giới thiệu</string>

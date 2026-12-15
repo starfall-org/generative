@@ -63,7 +63,8 @@ class LiteralKeyboardInputTest {
         val key = editorInfo()
         assertEquals(InputType.TYPE_TEXT_VARIATION_NORMAL, key.inputType and InputType.TYPE_MASK_VARIATION)
         assertTrue(key.inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS != 0)
-        assertTrue(key.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0)
+        // Gboard treats this flag as Incognito mode and disables its clipboard, so API keys must not set it.
+        assertEquals(0, key.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING)
 
         compose.onNodeWithTag("prose").performClick()
         val prose = editorInfo()

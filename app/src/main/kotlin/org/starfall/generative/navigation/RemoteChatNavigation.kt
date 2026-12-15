@@ -15,8 +15,18 @@ import org.starfall.generative.features.home.chat.ui.ChatBackend
 import org.starfall.generative.features.home.shared.ui.RemoteQuickActions
 import org.starfall.generative.features.home.shared.ui.ServerToolsSheetContent
 import org.starfall.generative.features.serverconnection.logic.ServerConnections
+import org.starfall.generative.shared.model.language.ThinkingPassback
 import org.starfall.generative.shared.model.preferences.AppPreferences
 import org.starfall.generative.shared.model.provider.ProviderGroup
+
+/** Settings of providers added on this device; they stay local even while a server runtime is selected. */
+internal class RemoteLocalModelActions(
+    val setThinkingPassback: (providerId: String, modelId: String, mode: ThinkingPassback) -> Unit,
+    val setModelReasoningEffort: (providerId: String, modelId: String, effort: String?) -> Unit,
+    val setModelTools: (providerId: String, modelId: String, tools: List<String>) -> Unit,
+    val editModel: (providerId: String, modelId: String) -> Unit,
+    val editProvider: (providerId: String) -> Unit,
+)
 
 @Composable
 internal fun remoteChatBackend(
@@ -29,23 +39,19 @@ internal fun remoteChatBackend(
     appPrefs: AppPreferences,
     conversationId: String?,
     remoteWorkspace: RemoteWorkspace,
-    unsupportedRemote: () -> Unit,
+    localModelActions: RemoteLocalModelActions,
+    speakingMessageId: String? = null,
+    onReadMessage: (messageId: String, text: String) -> Unit = { _, _ -> },
 ): ChatBackend {
     suspend fun sendRemote(connectionId: String?, targetConversationId: String?, text: String, files: List<String>): Boolean {
         val current = remoteWorkspace.state.value
         if (current.connectionId != connectionId || current.conversation?.id != targetConversationId) return false
         val permitted = current.providerId !in current.localProviderIds || selectedServer?.allowLocalProviders == true
-        val sent = remoteIdentityReady && permitted && remoteWorkspace.send(text, files)
-        val result = remoteWorkspace.state.value
-        if (!sent && result.pendingKeys.isEmpty() && result.actionFailure !in setOf(
-                RemoteActionFailure.LOCAL_PROVIDER_OAUTH, RemoteActionFailure.LOCAL_PROVIDER_CONNECTION_OPTIONS,
-                RemoteActionFailure.LOCAL_PROVIDER_MODEL_OPTIONS, RemoteActionFailure.LOCAL_PROVIDER_CREDENTIALS,
-                RemoteActionFailure.ATTACHMENT_UPLOAD_FAILED,
-                RemoteActionFailure.GENERATION_FAILED, RemoteActionFailure.CONVERSATION_CREATE_FAILED,
-            )
-        ) unsupportedRemote()
-        return sent
+        return remoteIdentityReady && permitted && remoteWorkspace.send(text, files)
     }
+    // Only providers added on this device have settings that live here; the server owns the rest.
+    fun localProvider(providerId: String): String? =
+        providerId.takeIf { it in remote.localProviderIds }?.removePrefix("local:")
 
     val remoteError = if (remote.error) when (remote.connectionFailure) {
         org.starfall.generative.features.home.chat.model.RemoteConnectionFailure.UNAUTHORIZED -> stringResource(R.string.server_remote_auth_failed)
@@ -90,46 +96,44 @@ internal fun remoteChatBackend(
             remote.selectedCatalogDiagnostic).distinct().joinToString("\n").ifBlank { null },
         providers = pickerProviders,
         providerGroups = pickerGroups,
-        mediaProviders = supportedDirectMediaProviders(visible),
+        // Direct media generation runs on this device and cannot write into a server conversation.
+        mediaProviders = emptyList(),
         modelPickerCollapsedGroups = appPrefs.modelPickerCollapsedGroups,
         modelPickerCollapsedProviders = appPrefs.modelPickerCollapsedProviders,
         selectedProviderId = remote.providerId.takeIf { remoteIdentityReady }.orEmpty(),
         selectedModelName = remote.modelId.takeIf { remoteIdentityReady }.orEmpty(),
         workspaceLabel = listOfNotNull(serverLabel, selectedServer?.name).joinToString(" · "),
-        onSendMessageWithSkill = { text, files, requested, skillName ->
-            if (requested || skillName != null || !remoteIdentityReady) { unsupportedRemote(); false }
-            else sendRemote(selectedServer?.id, conversationId, text, files)
+        // Skills are hidden on remote pages, so the skill arguments are always empty here.
+        onSendMessageWithSkill = { text, files, _, _ ->
+            remoteIdentityReady && sendRemote(selectedServer?.id, conversationId, text, files)
         },
-        onSendMedia = { unsupportedRemote(); false },
-        onMediaModeChange = { type, _, _ -> if (type != null) unsupportedRemote() },
-        onResendUserMessage = { unsupportedRemote(); false },
-        onStopGenerating = { if (remoteIdentityReady) remoteWorkspace.stop() else unsupportedRemote() },
-        onRegenerate = { unsupportedRemote() },
-        onRetryFromError = { unsupportedRemote() },
-        onEditMessage = { id, content, files ->
-            (remoteIdentityReady && remoteWorkspace.editMessage(id, content, files)).also { if (!it) unsupportedRemote() }
-        },
-        onDeleteMessage = { id -> if (remoteIdentityReady && !remote.openCode) remoteWorkspace.deleteMessage(id) else unsupportedRemote() },
-        onDeleteAssistantBlock = { _, _ -> unsupportedRemote() },
-        onDeleteMessageVersion = { unsupportedRemote() },
-        onEditQueuedMessage = { _, _, _ -> unsupportedRemote(); false },
-        onDeleteQueuedMessage = { unsupportedRemote() },
-        onSwitchVersion = { _, _ -> unsupportedRemote() },
+        onResendUserMessage = { id -> remoteIdentityReady && remoteWorkspace.resend(id) },
+        onStopGenerating = { if (remoteIdentityReady) remoteWorkspace.stop() },
+        onRegenerate = { id -> if (remoteIdentityReady) remoteWorkspace.regenerate(id) },
+        onRetryFromError = { id -> if (remoteIdentityReady) remoteWorkspace.regenerate(id) },
+        onEditMessage = { id, content, files -> remoteIdentityReady && remoteWorkspace.editMessage(id, content, files) },
+        onDeleteMessage = { id -> if (remoteIdentityReady) remoteWorkspace.deleteMessage(id) },
+        onDeleteAssistantBlock = { id, block -> if (remoteIdentityReady) remoteWorkspace.deleteAssistantBlock(id, block) },
+        onDeleteMessageVersion = { id -> if (remoteIdentityReady) remoteWorkspace.deleteMessageVersion(id) },
+        onSwitchVersion = { id, index -> if (remoteIdentityReady) remoteWorkspace.switchVersion(id, index) },
         onSelectModel = { provider, model ->
             if (remoteIdentityReady && (provider !in remote.localProviderIds || selectedServer?.allowLocalProviders == true))
-                remoteWorkspace.selectModel(provider, model) else unsupportedRemote()
+                remoteWorkspace.selectModel(provider, model)
         },
-        onSetReasoningEffort = { unsupportedRemote() },
-        onSetThinkingPassback = { _, _, _ -> unsupportedRemote() },
-        onSetModelReasoningEffort = { _, _, _ -> unsupportedRemote() },
-        onSetModelTools = { _, _, _ -> unsupportedRemote() },
-        onEditModel = { _, _ -> unsupportedRemote() },
-        onEditProvider = { unsupportedRemote() },
-        onStartConversationSummary = { unsupportedRemote(); false },
-        onCancelConversationSummary = { unsupportedRemote() },
-        onSummaryRoleChange = { unsupportedRemote() },
-        onDeleteSummary = { unsupportedRemote() },
-        onReadMessage = { _, _ -> unsupportedRemote() },
+        onSetReasoningEffort = { effort -> if (remoteIdentityReady) remoteWorkspace.setReasoningEffort(effort) },
+        onSetThinkingPassback = { provider, model, mode ->
+            localProvider(provider)?.let { localModelActions.setThinkingPassback(it, model, mode) }
+        },
+        onSetModelReasoningEffort = { provider, model, effort ->
+            localProvider(provider)?.let { localModelActions.setModelReasoningEffort(it, model, effort) }
+        },
+        onSetModelTools = { provider, model, tools ->
+            localProvider(provider)?.let { localModelActions.setModelTools(it, model, tools) }
+        },
+        onEditModel = { provider, model -> localProvider(provider)?.let { localModelActions.editModel(it, model) } },
+        onEditProvider = { provider -> localProvider(provider)?.let(localModelActions.editProvider) },
+        onReadMessage = onReadMessage,
+        speakingMessageId = speakingMessageId,
     )
 }
 

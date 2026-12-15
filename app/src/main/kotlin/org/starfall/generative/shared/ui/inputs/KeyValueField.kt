@@ -130,7 +130,6 @@ fun KeyValueField(
             isError = valueError,
             visualTransformation = valueTransformation,
             keyboardOptions = valueOptions,
-            privateImeInput = valueType == KeyValueValueType.Secret,
             singleLine = valueType != KeyValueValueType.Multiline,
             maxLines = if (valueType == KeyValueValueType.Multiline) 6 else 1,
             modifier = Modifier.weight(1f).then(testTag?.let { Modifier.testTag("$it-value") } ?: Modifier)

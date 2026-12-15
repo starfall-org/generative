@@ -53,7 +53,7 @@ internal fun OAuthClientDialog(
                 )
                 if (clientType == GoogleOAuthClientType.DESKTOP) {
                     RemoteTextField(secret, { secret = it }, stringResource(R.string.client_secret),
-                        visual = PasswordVisualTransformation(), keyboardOptions = LiteralKeyboardOptions, privateImeInput = true)
+                        visual = PasswordVisualTransformation(), keyboardOptions = LiteralKeyboardOptions)
                 }
             }
         },

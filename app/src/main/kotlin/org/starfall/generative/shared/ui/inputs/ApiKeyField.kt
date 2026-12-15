@@ -30,7 +30,6 @@ fun ApiKeyField(
         label = label, leadingIcon = leadingIcon, supportingText = supportingText,
         readOnly = readOnly, singleLine = singleLine, maxLines = maxLines,
         keyboardOptions = LiteralKeyboardOptions,
-        privateImeInput = true,
         visualTransformation = if (revealed || readOnly) VisualTransformation.None else ApiKeyMask,
         trailingIcon = if (readOnly) null else { {
             IconButton(onClick = { revealed = !revealed }) {

@@ -74,8 +74,7 @@ internal fun RemoteTerminalSecretDialog(
                             )
                         }
                     },
-                    keyboardOptions = LiteralKeyboardOptions,
-                    privateImeInput = true
+                    keyboardOptions = LiteralKeyboardOptions
                 )
             }
         },

@@ -33,6 +33,7 @@ import org.starfall.generative.shared.ui.layout.SettingsCard
 import org.starfall.generative.shared.subfeatures.modelpicker.ui.DefaultSelectionItem
 import org.starfall.generative.shared.ui.sheets.ItemListSheet
 import org.starfall.generative.shared.ui.sheets.ItemListSheetItem
+import org.starfall.generative.shared.ui.sheets.selectionSheetItem
 
 /** Selects and enables the MCP server that supplies web-search tools. */
 @Composable
@@ -88,7 +89,7 @@ fun WebSearchProviderSettings(
             )
             if (expanded) {
                 val options = buildList<ItemListSheetItem<McpInfo?>> {
-                    add(chatOptionSelectionItem<McpInfo?>(
+                    add(selectionSheetItem<McpInfo?>(
                         key = "none", value = null,
                         title = stringResource(R.string.web_search_service_none),
                         selected = selectedProvider == null,
@@ -100,7 +101,7 @@ fun WebSearchProviderSettings(
                         modifier = Modifier.testTag("web-search-provider-option-none")
                     ))
                     servers.forEach { server ->
-                        add(chatOptionSelectionItem(
+                        add(selectionSheetItem(
                             key = server.id, value = server,
                             title = server.name,
                             subtitle = server.resolvedUrl() ?: stringResource(R.string.mcp_no_endpoint),

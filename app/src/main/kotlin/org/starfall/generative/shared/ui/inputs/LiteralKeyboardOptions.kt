@@ -1,7 +1,6 @@
 package org.starfall.generative.shared.ui.inputs
 
 import android.text.InputType
-import android.view.inputmethod.EditorInfo
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -19,32 +18,27 @@ internal val LiteralKeyboardOptions = KeyboardOptions(
 internal val UrlKeyboardOptions = LiteralKeyboardOptions.copy(keyboardType = KeyboardType.Uri)
 
 @OptIn(ExperimentalComposeUiApi::class)
-private fun literalInputInterceptor(privateImeInput: Boolean) = PlatformTextInputInterceptor { request, next ->
+private val literalInput = PlatformTextInputInterceptor { request, next ->
     next.startInputMethod { editorInfo ->
         val connection = request.createInputConnection(editorInfo)
         if (editorInfo.inputType and InputType.TYPE_MASK_CLASS == InputType.TYPE_CLASS_TEXT) {
             editorInfo.inputType = editorInfo.inputType or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
         }
-        if (privateImeInput) {
-            editorInfo.imeOptions = editorInfo.imeOptions or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
-        }
         connection
     }
 }
 
-private val literalInput = literalInputInterceptor(privateImeInput = false)
-private val privateLiteralInput = literalInputInterceptor(privateImeInput = true)
-
-/** Ask the IME for literal input using Android flags while keeping the normal text or URI type. */
+/**
+ * Ask the IME for literal input using Android flags while keeping the normal text or URI type.
+ * Never set IME_FLAG_NO_PERSONALIZED_LEARNING here: Gboard treats it as Incognito mode and hides its clipboard.
+ */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 internal fun WithLiteralInputPolicy(
     keyboardOptions: KeyboardOptions,
-    privateImeInput: Boolean = false,
     content: @Composable () -> Unit
 ) {
     when {
-        privateImeInput -> InterceptPlatformTextInput(privateLiteralInput, content)
         keyboardOptions.capitalization == KeyboardCapitalization.None && keyboardOptions.autoCorrectEnabled == false ->
             InterceptPlatformTextInput(literalInput, content)
         else -> content()

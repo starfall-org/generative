@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.starfall.generative.R
 import org.starfall.generative.features.home.chat.logic.ChatViewModel
+import org.starfall.generative.features.home.chat.logic.remote.RemoteWorkspace
 import org.starfall.generative.features.home.chat.ui.RetainedChatPages
 import org.starfall.generative.features.providers.shared.logic.ConfigurationViewModel
 import org.starfall.generative.shared.subfeatures.media.logic.ToolFiles
@@ -26,7 +27,7 @@ internal fun HandleAppEntryRequests(
     retainedChats: RetainedChatPages,
     onResetMcpEditor: () -> Unit,
     navigate: (AppDestination) -> Unit,
-    unsupportedRemote: () -> Unit,
+    remoteWorkspace: RemoteWorkspace,
 ) {
     val context = LocalContext.current
 
@@ -48,11 +49,20 @@ internal fun HandleAppEntryRequests(
                 }
             }
             is AppDeepLink.Chat -> {
-                if (remoteActive) { unsupportedRemote(); onAppDeepLinkHandled(request.id); return@LaunchedEffect }
-                if (action.temporary) viewModel.startTemporaryChat() else viewModel.startNewChat()
-                navigate(AppDestination.CHAT)
-                if (!viewModel.sendMessage(action.text)) {
-                    Toast.makeText(context, R.string.save_change_failed, Toast.LENGTH_LONG).show()
+                if (remoteActive && !action.temporary) {
+                    remoteWorkspace.newChat()
+                    navigate(AppDestination.CHAT)
+                    if (!remoteWorkspace.send(action.text, emptyList())) {
+                        Toast.makeText(context, R.string.save_change_failed, Toast.LENGTH_LONG).show()
+                    }
+                } else {
+                    // A temporary chat is never stored, so it only exists on this device.
+                    if (remoteActive) remoteWorkspace.disable()
+                    if (action.temporary) viewModel.startTemporaryChat() else viewModel.startNewChat()
+                    navigate(AppDestination.CHAT)
+                    if (!viewModel.sendMessage(action.text)) {
+                        Toast.makeText(context, R.string.save_change_failed, Toast.LENGTH_LONG).show()
+                    }
                 }
             }
         }
@@ -61,14 +71,13 @@ internal fun HandleAppEntryRequests(
 
     LaunchedEffect(pendingExternalShare?.id) {
         val request = pendingExternalShare ?: return@LaunchedEffect
-        if (remoteActive) { unsupportedRemote(); onExternalShareHandled(request.id); return@LaunchedEffect }
         // Share to the current chat, without replacing the current draft or sending it.
         navigate(AppDestination.CHAT)
         // If there is no active chat (e.g. first launch), create a stable blank draft
         // before the asynchronous last-conversation restore can replace the selection.
-        if (viewModel.currentConversation.value == null) viewModel.startNewChat()
-        val destination = viewModel.currentConversation.value
-        val selection = retainedChats.selection(destination?.id)
+        if (!remoteActive && viewModel.currentConversation.value == null) viewModel.startNewChat()
+        val destination = if (remoteActive) null else viewModel.currentConversation.value
+        val selection = retainedChats.selection(if (remoteActive) remoteWorkspace.state.value.conversation?.id else destination?.id)
         selection.requestChatMode()
         request.content.text?.let(selection::queueExternalText)
         val temporaryId = destination?.takeIf { it.isTemporary }?.id

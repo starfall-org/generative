@@ -104,8 +104,7 @@ fun OutlinedTextField(
     minLines: Int = 1,
     interactionSource: MutableInteractionSource? = null,
     shape: Shape = OutlinedTextFieldDefaults.shape,
-    colors: TextFieldColors = OutlinedTextFieldDefaults.colors(),
-    privateImeInput: Boolean = false
+    colors: TextFieldColors = OutlinedTextFieldDefaults.colors()
 ) {
     var fieldValue by remember { mutableStateOf(TextFieldValue(value)) }
 
@@ -119,7 +118,7 @@ fun OutlinedTextField(
         if (syncedValue !== fieldValue) fieldValue = syncedValue
     }
 
-    WithLiteralInputPolicy(keyboardOptions, privateImeInput) {
+    WithLiteralInputPolicy(keyboardOptions) {
         MaterialOutlinedTextField(
             value = fieldValue,
             onValueChange = { updated ->
